@@ -1,0 +1,32 @@
+{
+  "name": "nesty-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Nesty — ứng dụng Nest chạy trên máy client: kết nối flocky-hub (Nest Protocol, doc 07) và hoàn thành task được giao.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @nesty/protocol && npm run build -w @nesty/nest-client && npm run build -w @nesty/cli",
+    "typecheck": "npm run build && npm run typecheck -w @nesty/desktop",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "cli": "tsx apps/cli/src/index.ts",
+    "dev:desktop": "npm run dev -w @nesty/desktop",
+    "build:desktop": "npm run build -w @nesty/desktop"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.4"
+  }
+}

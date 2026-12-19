@@ -1,0 +1,96 @@
+import type { TaskSnapshot } from '@nesty/nest-client';
+import { PHASE_LABEL } from '../format.js';
+
+const CURVES = [
+  { d: 'M 12 40 Q 100 184 188 40', opacity: 0.55 },
+  { d: 'M 30 40 Q 100 168 170 40', opacity: 0.4 },
+  { d: 'M 48 40 Q 100 152 152 40', opacity: 0.28 },
+  { d: 'M 66 40 Q 100 136 134 40', opacity: 0.18 },
+];
+
+function isBusy(task: TaskSnapshot | null): task is TaskSnapshot {
+  return task !== null && task.phase !== 'settled' && task.phase !== 'aborted' && task.phase !== 'idle';
+}
+
+/** Sơ đồ "sân tổ": mỗi ngăn là một slot thực thi, trứng vàng là task đang chạy. */
+export function NestBowls({
+  maxSlots,
+  tasks,
+}: {
+  maxSlots: number;
+  tasks: TaskSnapshot[];
+}) {
+  const active = tasks.filter(isBusy);
+  const slots = Array.from({ length: Math.max(1, maxSlots) }, (_, index) => active[index] ?? null);
+  const freeCount = Math.max(0, maxSlots - active.length);
+
+  return (
+    <section aria-labelledby="bowls-heading">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h2 id="bowls-heading" className="font-display text-2xl">
+          Sân tổ
+        </h2>
+        <p className="text-sm text-ink-soft">
+          {active.length} ngăn đang chạy, còn {freeCount} ngăn trống
+        </p>
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-7 sm:grid-cols-3">
+        {slots.map((task, index) => {
+          const busy = isBusy(task);
+          const label = busy
+            ? `Ngăn ${index + 1}: ${task.capabilityId}, ${PHASE_LABEL[task.phase]}`
+            : `Ngăn ${index + 1}: trống`;
+          return (
+            <figure key={index} className="flex flex-col items-center">
+              <svg
+                viewBox="0 0 200 128"
+                className="w-full max-w-[212px]"
+                role="img"
+                aria-label={label}
+              >
+                {CURVES.map((curve, curveIndex) => (
+                  <path
+                    key={curveIndex}
+                    d={curve.d}
+                    fill="none"
+                    className="stroke-ink"
+                    strokeOpacity={curve.opacity}
+                    strokeWidth={2.6}
+                    strokeLinecap="round"
+                  />
+                ))}
+                {busy ? (
+                  <circle cx="100" cy="78" r="10.5" className="egg-busy fill-amber" />
+                ) : (
+                  <circle
+                    cx="100"
+                    cy="78"
+                    r="8.5"
+                    className="fill-none stroke-ink/25"
+                    strokeWidth="1.6"
+                    strokeDasharray="3 5"
+                  />
+                )}
+              </svg>
+              <figcaption className="-mt-1 flex min-h-[3.2rem] flex-col items-center text-center">
+                {busy ? (
+                  <>
+                    <span className="text-[15px] font-semibold text-ink">{task.capabilityId}</span>
+                    <span className="text-[13px] text-ink-soft">{PHASE_LABEL[task.phase]}</span>
+                  </>
+                ) : (
+                  <span className="text-[13px] text-ink-soft">Ngăn trống</span>
+                )}
+              </figcaption>
+            </figure>
+          );
+        })}
+      </div>
+
+      <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-ink-soft">
+        Mỗi ngăn là một slot thực thi. Task chốt xong hoặc bị huỷ thì tệp đầu vào bị xoá khỏi máy.
+      </p>
+    </section>
+  );
+}

@@ -1,0 +1,499 @@
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  NestClient,
+  createMockProvider,
+  sha256Hex,
+  type ClientSnapshot,
+  type ConnectionState,
+  type LogEntry,
+  type NestClientOptions,
+  type TaskSnapshot,
+} from '../src/index.js';
+import { MockHub } from './mock-hub.js';
+
+const sha256Of = (text: string) => sha256Hex(new TextEncoder().encode(text));
+const ZERO_SHA = '0'.repeat(64);
+
+async function waitUntil(predicate: () => boolean, timeoutMs = 4000, label = 'điều kiện'): Promise<void> {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) throw new Error(`Hết giờ chờ ${label}`);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+let hub: MockHub;
+let tmpDir: string;
+let client: NestClient | null = null;
+let states: ConnectionState[];
+let tasks: TaskSnapshot[];
+let logs: LogEntry[];
+
+function makeClient(overrides: Partial<NestClientOptions> & { latencyMs?: number } = {}): NestClient {
+  const { latencyMs = 10, ...rest } = overrides;
+  const created = new NestClient({
+    hubUrl: hub.wsUrl,
+    token: 'fkn_test_token',
+    name: 'Nest-Test',
+    hardware: {
+      nest_name: 'Nest-Test',
+      os: 'linux x86_64',
+      cpu: { model: 'Test CPU', cores: 4 },
+      gpu: { present: false },
+      ram_gb: 8,
+      max_concurrent_tasks: 2,
+    },
+    providers: [createMockProvider({ latencyMs })],
+    workDir: tmpDir,
+    pingIntervalMs: 40,
+    offlineAfterMs: 160,
+    pendingBidTtlMs: 500,
+    retryBaseDelayMs: 5,
+    random: () => 0.5,
+    backoff: { baseMs: 15, maxMs: 60, jitter: 0 },
+    logger: (entry) => logs.push(entry),
+    ...rest,
+  });
+  created.on('state', (state) => states.push(state));
+  created.on('task', (task) => tasks.push(task));
+  client = created;
+  return created;
+}
+
+function phasesOf(taskId: string): string[] {
+  return tasks.filter((task) => task.taskId === taskId).map((task) => task.phase);
+}
+
+function snap(): ClientSnapshot {
+  if (!client) throw new Error('client chưa tạo');
+  return client.snapshot();
+}
+
+async function goOnline(): Promise<void> {
+  client?.start();
+  await hub.waitFor('hello');
+  await waitUntil(() => client?.state === 'online', 3000, 'client online');
+}
+
+function offerPayload(taskId: string, overrides: Record<string, unknown> = {}) {
+  return {
+    task_id: taskId,
+    capability_id: 'mock.echo',
+    contract_version: '1.0',
+    title: 'Task test',
+    params: { threshold: 0.9 },
+    inputs: [
+      {
+        name: 'photo.png',
+        url: hub.fileUrl('in-1'),
+        bytes: 11,
+        sha256: sha256Of('hello nesty'),
+      },
+    ],
+    bid_deadline_ms: 3000,
+    est_output_mb: 0.1,
+    ...overrides,
+  };
+}
+
+beforeEach(async () => {
+  hub = new MockHub();
+  await hub.start();
+  tmpDir = await mkdtemp(path.join(os.tmpdir(), 'nesty-test-'));
+  states = [];
+  tasks = [];
+  logs = [];
+  client = null;
+});
+
+afterEach(async () => {
+  try {
+    await client?.stop();
+  } catch {
+    // ignore
+  }
+  client = null;
+  await hub.close();
+  await rm(tmpDir, { recursive: true, force: true });
+});
+
+describe('kết nối & vòng đời (doc 07 §4)', () => {
+  it('hello → welcome → ONLINE, gửi ping định kỳ kèm free_slots, stop gửi bye', async () => {
+    const c = makeClient({ maxConcurrentTasks: 2 });
+    c.start();
+    const hello = await hub.waitFor('hello');
+    expect(hello.payload.token).toBe('fkn_test_token');
+    expect(hello.payload.protocol_version).toBe('1.0');
+    expect(hello.payload.hardware_manifest.nest_name).toBe('Nest-Test');
+    expect(hello.payload.hardware_manifest.max_concurrent_tasks).toBe(2);
+    expect(hello.payload.capability_manifest.capabilities).toEqual([
+      {
+        capability_id: 'mock.echo',
+        contract_version: '1.0',
+        tools: [{ name: 'nesty-mock', version: '0.1.0', models: ['echo'] }],
+        accepts: { input_max_mb: 25, formats: ['*'] },
+      },
+    ]);
+
+    await waitUntil(() => c.state === 'online');
+    expect(c.sessionId).toBe('s_test');
+    expect(states).toEqual(['connecting', 'handshaking', 'online']);
+
+    const ping = await hub.waitFor('ping');
+    expect(ping.payload.free_slots).toBe(2);
+    // pong được trả tự động → sau vài chu kỳ vẫn ONLINE
+    await delay(120);
+    expect(c.state).toBe('online');
+
+    await c.stop();
+    const bye = await hub.waitFor('bye');
+    expect(bye.type).toBe('bye');
+    expect(c.state).toBe('stopped');
+  });
+
+  it('mất pong quá offlineAfterMs → đóng socket, reconnect và hello lại', async () => {
+    hub.autoPong = false;
+    const c = makeClient({ pingIntervalMs: 25, offlineAfterMs: 80 });
+    await goOnline();
+    const secondHello = await hub.waitFor('hello', () => true, 3000);
+    expect(secondHello.type).toBe('hello');
+    expect(states).toContain('reconnecting');
+    expect(logs.some((l) => l.event === 'heartbeat_timeout')).toBe(true);
+  });
+
+  it('hub đóng kết nối → tự reconnect theo backoff', async () => {
+    const c = makeClient();
+    await goOnline();
+    hub.sockets[0]?.close(1011, 'hub_restart');
+    const secondHello = await hub.waitFor('hello', () => true, 3000);
+    expect(secondHello.type).toBe('hello');
+    await waitUntil(() => c.state === 'online');
+    expect(logs.some((l) => l.event === 'disconnected')).toBe(true);
+    expect(logs.some((l) => l.event === 'reconnect_scheduled')).toBe(true);
+  });
+
+  it('welcome lỗi qua message error → đóng và reconnect', async () => {
+    hub.autoWelcome = false;
+    const c = makeClient();
+    c.start();
+    const hello = await hub.waitFor('hello');
+    void hello;
+    hub.broadcast('error', { code: 'UNAUTHENTICATED', message: 'token sai' });
+    const secondHello = await hub.waitFor('hello', () => true, 3000);
+    expect(secondHello.type).toBe('hello');
+    expect(c.state).not.toBe('online');
+    expect(logs.some((l) => l.event === 'hub_error')).toBe(true);
+  });
+});
+
+describe('vòng đời task (doc 07 §5–7)', () => {
+  it('offer → bid → assign → tải input + verify sha256 → execute → PUT → result_ready → settled → dọn input', async () => {
+    hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
+    const c = makeClient({ latencyMs: 15 });
+    await goOnline();
+
+    hub.broadcast('task_offer', offerPayload('t_001'));
+    const bid = await hub.waitFor('bid');
+    expect(bid.payload).toMatchObject({
+      task_id: 't_001',
+      est_wait_ms: 50,
+      est_exec_ms: 15,
+      model_variant: 'echo',
+      slot: 1,
+    });
+
+    hub.broadcast('task_assign', {
+      task_id: 't_001',
+      upload_urls: { result: hub.fileUrl('out-001') },
+      exec_deadline_ms: 5000,
+    });
+    const ready = await hub.waitFor('result_ready');
+    expect(ready.payload.task_id).toBe('t_001');
+    expect(ready.payload.output.url).toBe(hub.fileUrl('out-001'));
+    expect(ready.payload.self_check.passed).toBe(true);
+    expect(typeof ready.payload.metrics.exec_ms).toBe('number');
+    expect(ready.payload.metrics.model_used).toBe('echo');
+
+    const uploaded = hub.files.get('out-001');
+    expect(uploaded).toBeInstanceOf(Uint8Array);
+    expect(ready.payload.output.bytes).toBe(uploaded?.byteLength);
+    expect(ready.payload.output.sha256).toBe(sha256Hex(uploaded ?? new Uint8Array()));
+    const summary = JSON.parse(new TextDecoder().decode(uploaded)) as {
+      echo: boolean;
+      task_id: string;
+      params: Record<string, unknown>;
+      inputs: Array<{ name: string; sha256: string; bytes: number }>;
+    };
+    expect(summary.echo).toBe(true);
+    expect(summary.task_id).toBe('t_001');
+    expect(summary.params).toEqual({ threshold: 0.9 });
+    expect(summary.inputs).toEqual([
+      { name: 'photo.png', sha256: sha256Of('hello nesty'), bytes: 11 },
+    ]);
+
+    await waitUntil(() => snap().recentTasks.length === 0 && phasesOf('t_001').includes('submitted'));
+    expect(phasesOf('t_001')).toEqual([
+      'offered',
+      'bidding',
+      'downloading',
+      'executing',
+      'uploading',
+      'submitted',
+    ]);
+    expect(snap().activeTasks.map((t) => t.phase)).toEqual(['submitted']);
+    // Chưa settled thì input vẫn còn trong thư mục task
+    expect(existsSync(path.join(tmpDir, 't_001'))).toBe(true);
+
+    hub.broadcast('task_settled', { task_id: 't_001', outcome: 'accepted' });
+    await waitUntil(() => snap().recentTasks[0]?.phase === 'settled' && snap().activeSlots === 0);
+    expect(snap().recentTasks[0]).toMatchObject({
+      taskId: 't_001',
+      phase: 'settled',
+      outcome: 'accepted',
+    });
+    await waitUntil(() => !existsSync(path.join(tmpDir, 't_001')), 2000, 'dọn thư mục task');
+  });
+
+  it('bỏ qua offer khi capability không expose / sai contract / input quá lớn', async () => {
+    const c = makeClient();
+    await goOnline();
+
+    hub.broadcast('task_offer', offerPayload('t_unknown', { capability_id: 'bg_remove' }));
+    hub.broadcast('task_offer', offerPayload('t_contract', { contract_version: '2.0' }));
+    hub.broadcast(
+      'task_offer',
+      offerPayload('t_big', {
+        inputs: [
+          {
+            name: 'huge.png',
+            url: hub.fileUrl('in-big'),
+            bytes: 26 * 1024 * 1024,
+            sha256: ZERO_SHA,
+          },
+        ],
+      }),
+    );
+    await delay(80);
+    expect(hub.received.filter((m) => m.type === 'bid')).toHaveLength(0);
+    const skipReasons = logs
+      .filter((l) => l.event === 'offer_skipped')
+      .map((l) => l.data?.reason);
+    expect(skipReasons).toEqual([
+      'capability_not_offered',
+      'contract_version_mismatch',
+      'input_too_large',
+    ]);
+
+    // Offer hợp lệ vẫn được bid bình thường
+    hub.broadcast('task_offer', offerPayload('t_ok'));
+    const bid = await hub.waitFor('bid');
+    expect(bid.payload.task_id).toBe('t_ok');
+    expect(c.snapshot().activeSlots).toBe(1);
+  });
+
+  it('không bid khi hết slot; task_cancel giải phóng slot và dọn input', async () => {
+    const c = makeClient({ maxConcurrentTasks: 1, latencyMs: 400 });
+    hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
+    await goOnline();
+
+    hub.broadcast('task_offer', offerPayload('t_1'));
+    await hub.waitFor('bid');
+    hub.broadcast('task_assign', {
+      task_id: 't_1',
+      upload_urls: { result: hub.fileUrl('out-1') },
+      exec_deadline_ms: 5000,
+    });
+    await waitUntil(() => phasesOf('t_1').includes('executing'));
+
+    hub.broadcast('task_offer', offerPayload('t_2'));
+    await delay(80);
+    expect(hub.received.filter((m) => m.type === 'bid')).toHaveLength(1);
+
+    hub.broadcast('task_cancel', { task_id: 't_1', reason: 'client_cancelled' });
+    await waitUntil(() => snap().activeSlots === 0, 2000, 'giải phóng slot');
+    expect(snap().recentTasks[0]).toMatchObject({ taskId: 't_1', phase: 'aborted' });
+    expect(snap().recentTasks[0]?.error).toContain('client_cancelled');
+    await waitUntil(() => !existsSync(path.join(tmpDir, 't_1')));
+    await delay(50);
+    expect(hub.received.some((m) => m.type === 'result_ready')).toBe(false);
+    expect(hub.files.has('out-1')).toBe(false);
+
+    hub.broadcast('task_offer', offerPayload('t_3'));
+    const bid = await hub.waitFor('bid', (m) => m.payload.task_id === 't_3');
+    expect(bid.payload.slot).toBe(1);
+    expect(c.snapshot().activeSlots).toBe(1);
+  });
+
+  it('quá exec_deadline_ms → abort, không nộp result_ready', async () => {
+    const c = makeClient({ latencyMs: 500 });
+    hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
+    await goOnline();
+
+    hub.broadcast('task_offer', offerPayload('t_slow'));
+    await hub.waitFor('bid');
+    hub.broadcast('task_assign', {
+      task_id: 't_slow',
+      upload_urls: { result: hub.fileUrl('out-slow') },
+      exec_deadline_ms: 40,
+    });
+    await waitUntil(() => snap().recentTasks[0]?.phase === 'aborted' && snap().activeSlots === 0);
+    expect(logs.some((l) => l.event === 'exec_deadline_exceeded')).toBe(true);
+    await delay(60);
+    expect(hub.received.some((m) => m.type === 'result_ready')).toBe(false);
+    expect(hub.files.has('out-slow')).toBe(false);
+    expect(c.snapshot().recentTasks[0]?.phase).toBe('aborted');
+  });
+
+  it('INPUT_CORRUPT (sha256 không khớp) → abort, không upload', async () => {
+    hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
+    const c = makeClient();
+    await goOnline();
+
+    hub.broadcast(
+      'task_offer',
+      offerPayload('t_corrupt', {
+        inputs: [
+          { name: 'photo.png', url: hub.fileUrl('in-1'), bytes: 11, sha256: ZERO_SHA },
+        ],
+      }),
+    );
+    await hub.waitFor('bid');
+    hub.broadcast('task_assign', {
+      task_id: 't_corrupt',
+      upload_urls: { result: hub.fileUrl('out-corrupt') },
+      exec_deadline_ms: 5000,
+    });
+    await waitUntil(() => snap().recentTasks[0]?.phase === 'aborted' && snap().activeSlots === 0);
+    expect(snap().recentTasks[0]?.error).toContain('INPUT_CORRUPT');
+    expect(hub.putAttempts).toBe(0);
+    expect(hub.received.some((m) => m.type === 'result_ready')).toBe(false);
+    expect(c.snapshot().recentTasks[0]?.phase).toBe('aborted');
+  });
+
+  it('PUT lỗi mạng → retry tối đa 3 lần rồi mới bỏ cuộc', async () => {
+    hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
+    hub.failPutTimes = 2;
+    makeClient();
+    await goOnline();
+
+    hub.broadcast('task_offer', offerPayload('t_retry'));
+    await hub.waitFor('bid');
+    hub.broadcast('task_assign', {
+      task_id: 't_retry',
+      upload_urls: { result: hub.fileUrl('out-retry') },
+      exec_deadline_ms: 5000,
+    });
+    const ready = await hub.waitFor('result_ready');
+    expect(ready.payload.task_id).toBe('t_retry');
+    expect(hub.putAttempts).toBe(3);
+    expect(hub.files.has('out-retry')).toBe(true);
+  });
+
+  it('PUT lỗi cả 3 lần → aborted, không gửi result_ready', async () => {
+    hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
+    hub.failPutTimes = 99;
+    const c = makeClient();
+    await goOnline();
+
+    hub.broadcast('task_offer', offerPayload('t_fail'));
+    await hub.waitFor('bid');
+    hub.broadcast('task_assign', {
+      task_id: 't_fail',
+      upload_urls: { result: hub.fileUrl('out-fail') },
+      exec_deadline_ms: 5000,
+    });
+    await waitUntil(() => snap().recentTasks[0]?.phase === 'aborted' && snap().activeSlots === 0);
+    expect(hub.putAttempts).toBe(3);
+    expect(snap().recentTasks[0]?.error).toContain('upload_failed');
+    expect(hub.received.some((m) => m.type === 'result_ready')).toBe(false);
+    expect(c.snapshot().activeSlots).toBe(0);
+  });
+
+  it('PUT bị 4xx (trừ 408/429) → không retry, aborted ngay', async () => {
+    hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
+    hub.failPutTimes = 99;
+    hub.failPutStatus = 403;
+    const c = makeClient();
+    await goOnline();
+
+    hub.broadcast('task_offer', offerPayload('t_forbidden'));
+    await hub.waitFor('bid');
+    hub.broadcast('task_assign', {
+      task_id: 't_forbidden',
+      upload_urls: { result: hub.fileUrl('out-forbidden') },
+      exec_deadline_ms: 5000,
+    });
+    await waitUntil(() => snap().recentTasks[0]?.phase === 'aborted' && snap().activeSlots === 0);
+    expect(hub.putAttempts).toBe(1);
+    expect(snap().recentTasks[0]?.error).toContain('HTTP 403');
+    expect(hub.received.some((m) => m.type === 'result_ready')).toBe(false);
+    expect(c.snapshot().activeSlots).toBe(0);
+  });
+
+  it('reconnect sau khi đã nộp kết quả: task_sync báo hủy → dọn input & giải phóng slot', async () => {
+    hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
+    makeClient();
+    await goOnline();
+
+    hub.broadcast('task_offer', offerPayload('t_sync'));
+    await hub.waitFor('bid');
+    hub.broadcast('task_assign', {
+      task_id: 't_sync',
+      upload_urls: { result: hub.fileUrl('out-sync') },
+      exec_deadline_ms: 5000,
+    });
+    await hub.waitFor('result_ready');
+    await waitUntil(() => phasesOf('t_sync').includes('submitted'));
+
+    hub.sockets[0]?.close(1011, 'hub_restart');
+    await hub.waitFor('hello', () => true, 3000);
+    await waitUntil(() => snap().state === 'online');
+    hub.broadcast('task_sync', { tasks: [{ task_id: 't_sync', status: 'cancelled' }] });
+    await waitUntil(() => snap().recentTasks[0]?.phase === 'aborted' && snap().activeSlots === 0);
+    expect(snap().recentTasks[0]?.error).toContain('task_sync');
+    await waitUntil(() => !existsSync(path.join(tmpDir, 't_sync')));
+  });
+
+  it('task_sync giữ task còn active', async () => {
+    hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
+    makeClient({ latencyMs: 80 });
+    await goOnline();
+
+    hub.broadcast('task_offer', offerPayload('t_keep'));
+    await hub.waitFor('bid');
+    hub.broadcast('task_assign', {
+      task_id: 't_keep',
+      upload_urls: { result: hub.fileUrl('out-keep') },
+      exec_deadline_ms: 5000,
+    });
+    hub.broadcast('task_sync', { tasks: [{ task_id: 't_keep', status: 'active' }] });
+    const ready = await hub.waitFor('result_ready');
+    expect(ready.payload.task_id).toBe('t_keep');
+  });
+
+  it('capability_sync yêu cầu contract mới → tự rời capability và gửi capability_update', async () => {
+    makeClient();
+    await goOnline();
+    hub.broadcast('capability_sync', {
+      catalog: [{ capability_id: 'mock.echo', contract_version: '2.0' }],
+    });
+    const update = await hub.waitFor('capability_update');
+    expect(update.payload.capability_manifest.capabilities).toEqual([]);
+    expect(snap().capabilities).toEqual([]);
+  });
+
+  it('message sai protocol bị từ chối nhưng kết nối vẫn sống', async () => {
+    const c = makeClient();
+    await goOnline();
+    hub.sockets[0]?.send('{"type":"khong_ton_tai","v":1,"msg_id":"m_x","ts":"2026-12-13T10:00:00Z","payload":{}}');
+    hub.sockets[0]?.send('không phải json');
+    await waitUntil(() => logs.filter((l) => l.event === 'message_rejected').length === 2);
+    expect(c.state).toBe('online');
+  });
+});

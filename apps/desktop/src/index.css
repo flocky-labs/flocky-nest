@@ -1,0 +1,90 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-paper: #ece5d2;
+  --color-paper-deep: #e2d8c0;
+  --color-ink: #12231f;
+  --color-ink-soft: #43554d;
+  --color-moss: #245347;
+  --color-moss-deep: #173a32;
+  --color-reed: #7f8b6a;
+  --color-amber: #cf8a2c;
+  --color-clay: #b94a2e;
+  --color-mist: #9dbfb4;
+
+  --font-sans: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Newsreader Variable', 'Newsreader', Georgia, 'Times New Roman', serif;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100%;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: var(--color-amber);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-moss);
+    outline-offset: 3px;
+  }
+}
+
+/* Nền giấy có hạt mịn + hai vệt màu rất nhạt — không dùng gradient làm trang trí chính. */
+.paper-field {
+  background-image:
+    radial-gradient(rgba(18, 35, 31, 0.055) 0.6px, transparent 0.6px),
+    radial-gradient(1100px 760px at 88% -12%, rgba(157, 191, 180, 0.38), transparent 62%),
+    radial-gradient(900px 680px at -12% 112%, rgba(207, 138, 44, 0.16), transparent 56%);
+  background-size:
+    5px 5px,
+    100% 100%,
+    100% 100%;
+  background-attachment: fixed;
+}
+
+.egg-busy {
+  animation: egg-breathe 2.4s ease-in-out infinite;
+  transform-origin: center;
+  transform-box: fill-box;
+}
+
+@keyframes egg-breathe {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.82);
+  }
+}
+
+.log-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(236, 229, 210, 0.28) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .egg-busy {
+    animation: none;
+  }
+
+  * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

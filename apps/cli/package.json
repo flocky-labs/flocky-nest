@@ -1,0 +1,19 @@
+{
+  "name": "@nesty/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CLI headless của Nesty: chạy Nest daemon trên máy client, kết nối flocky-hub (doc 07).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "bin": {
+    "nesty": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@nesty/nest-client": "*",
+    "@nesty/protocol": "*"
+  }
+}

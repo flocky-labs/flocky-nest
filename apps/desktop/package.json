@@ -1,0 +1,32 @@
+{
+  "name": "@nesty/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Nesty desktop — cửa sổ điều khiển Nest chạy trên máy client (Electron + React + TypeScript + Tailwind).",
+  "type": "module",
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "npm run typecheck && vite build && node scripts/build-electron.mjs",
+    "start": "electron ."
+  },
+  "dependencies": {
+    "@fontsource-variable/newsreader": "^5.3.1",
+    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "@nesty/nest-client": "*",
+    "@nesty/protocol": "*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.8.2",
+    "esbuild": "^0.28.2",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.4"
+  }
+}
