@@ -1,0 +1,24 @@
+{
+  "name": "@nesty/bg-remove",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Provider bg_remove thật cho Nesty — u2netp qua @onnxruntime-node, inference trong worker_threads.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "onnxruntime-node": "^1.31.1",
+    "pngjs": "^7.0.0"
+  },
+  "peerDependencies": {
+    "@nesty/nest-client": "*"
+  },
+  "devDependencies": {
+    "@types/pngjs": "^6.0.5",
+    "typescript": "~5.9.3"
+  }
+}

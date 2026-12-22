@@ -76,7 +76,7 @@ export function acceptsOffer(provider: CapabilityProvider, offer: TaskOfferPaylo
       const label = input.name ?? input.file_id;
       if (label !== undefined) {
         const ext = extensionOf(label);
-        if (!provider.accepts.formats.includes(ext)) {
+        if (ext !== '' && !provider.accepts.formats.includes(ext)) {
           return { ok: false, reason: 'input_format_unsupported' };
         }
       }

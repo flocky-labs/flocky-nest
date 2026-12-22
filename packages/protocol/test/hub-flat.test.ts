@@ -126,6 +126,22 @@ describe('decodeHubToNestFlat (hub → nest, JSON thật của hub)', () => {
     });
   });
 
+  it('task_settled của hub: reward_credits pass-through khi có, bỏ qua khi thiếu (j201)', () => {
+    const withReward = decodeHubToNestFlat(
+      JSON.stringify({ type: 'task_settled', task_id: 't-1', outcome: 'accepted', reward_credits: 10 }),
+    );
+    expect(withReward.type).toBe('task_settled');
+    if (withReward.type !== 'task_settled') throw new Error('unreachable');
+    expect(withReward.payload).toEqual({ task_id: 't-1', outcome: 'accepted', reward_credits: 10 });
+
+    const withoutReward = decodeHubToNestFlat(
+      JSON.stringify({ type: 'task_settled', task_id: 't-2', outcome: 'failed' }),
+    );
+    if (withoutReward.type !== 'task_settled') throw new Error('unreachable');
+    expect(withoutReward.payload).toEqual({ task_id: 't-2', outcome: 'failed' });
+    expect(withoutReward.payload.reward_credits).toBeUndefined();
+  });
+
   it('task_sync của hub: active[] + TaskStatus → tasks[] status chuẩn hoá (D14)', () => {
     const message = decodeHubToNestFlat(
       JSON.stringify({
