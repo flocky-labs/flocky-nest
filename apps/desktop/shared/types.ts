@@ -16,12 +16,24 @@ export interface PublicConfig {
   hasToken: boolean;
 }
 
+/**
+ * Tổng "credits earned" phiên này (#47). Hợp đồng task_settled hiện chỉ có
+ * outcome — chưa mang số credits (protocol scaffold #44, bổ sung reward
+ * thuộc #46). Main process đếm task settled `accepted`; khi protocol thêm
+ * `reward_credits` thì mở rộng thành tổng số credits thật.
+ */
+export interface CreditsSummary {
+  tasksAccepted: number;
+  updatedAt: number | null;
+}
+
 export interface DesktopState {
   config: PublicConfig;
   snapshot: ClientSnapshot | null;
   logs: LogEntry[];
   availableProviders: ProviderInfo[];
   notice: string | null;
+  credits: CreditsSummary;
 }
 
 export interface ConnectRequest {
@@ -37,6 +49,8 @@ export interface ProvisionRequest {
   /** API key `fk_…` có scope `nest:provision` — lấy từ trang web Flocky. */
   apiKey: string;
   name: string;
+  /** Bỏ trống dùng hub đã cấu hình. Ví dụ local dev: ws://127.0.0.1:8080/nest/ws. */
+  hubUrl?: string;
 }
 
 /** API preload expose cho renderer qua `window.nesty`. */

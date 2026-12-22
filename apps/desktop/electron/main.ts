@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, safeStorage } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, safeStorage, Menu, Tray } from 'electron';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,10 +10,11 @@ import {
   type ClientSnapshot,
   type LogEntry,
   type ProvisionResult,
+  type TaskSnapshot,
 } from '@nesty/nest-client';
 import type { HardwareManifest } from '@nesty/protocol';
 import { PROVIDER_CATALOG } from '../shared/catalog.js';
-import type { ConnectRequest, DesktopState, PublicConfig } from '../shared/types.js';
+import type { ConnectRequest, DesktopState, CreditsSummary, ProvisionRequest, PublicConfig } from '../shared/types.js';
 
 interface StoredConfig {
   hubUrl: string;
@@ -38,6 +39,13 @@ let config: StoredConfig = { ...DEFAULT_CONFIG };
 let snapshot: ClientSnapshot | null = null;
 let logs: LogEntry[] = [];
 let notice: string | null = null;
+let credits: CreditsSummary = { tasksAccepted: 0, updatedAt: null };
+let tray: Tray | null = null;
+let quitting = false;
+
+/** 16×16 chấm amber trên nền trong — icon tray của Nesty (brand kit v1.1). */
+const TRAY_ICON_DATA_URL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAATElEQVR4nGNgoCXQ05D7D8Nka3yx2PY/0QYha8KF8RpESDOyIWRrxmkIRQYQ43e8YUGqZgxXUOyCgQ9EqqQDqqREdINIzgv4DMKlBgAZ8H93DCwtgQAAAABJRU5ErkJggg==';
 
 function configPath(): string {
   return path.join(app.getPath('userData'), 'nesty-config.json');
@@ -118,6 +126,7 @@ function buildState(): DesktopState {
     logs: [...logs],
     availableProviders: PROVIDER_CATALOG,
     notice,
+    credits,
   };
 }
 
@@ -125,6 +134,7 @@ function pushState(): void {
   if (win && !win.isDestroyed()) {
     win.webContents.send('nesty:state', buildState());
   }
+  updateTray();
 }
 
 function buildProviders(enabledIds: string[]): CapabilityProvider[] {
@@ -156,6 +166,8 @@ async function startClient(token: string): Promise<void> {
   if (previous) await previous.stop();
   logs = [];
   notice = null;
+  // Credits earned tính theo phiên kết nối (#47) — reset khi vào lại.
+  credits = { tasksAccepted: 0, updatedAt: null };
 
   const slots = Math.max(1, Math.round(config.slots));
   const providers = buildProviders(config.enabledProviders);
@@ -179,7 +191,13 @@ async function startClient(token: string): Promise<void> {
     snapshot = next.snapshot();
     pushState();
   });
-  next.on('task', () => {
+  next.on('task', (task: TaskSnapshot) => {
+    // #47 credits earned: TaskSettled hiện chỉ có outcome (không kèm số
+    // credits — protocol scaffold #44). Đếm accepted ở đây; mở rộng thành
+    // tổng reward thật khi #46 thêm reward_credits vào payload.
+    if (task.phase === 'settled' && task.outcome === 'accepted') {
+      credits = { tasksAccepted: credits.tasksAccepted + 1, updatedAt: Date.now() };
+    }
     snapshot = next.snapshot();
     pushState();
   });
@@ -234,12 +252,13 @@ function registerIpc(): void {
    */
   ipcMain.handle(
     'nesty:provision',
-    async (_event, request: { apiKey: string; name: string }): Promise<ProvisionResult> => {
+    async (_event, request: ProvisionRequest): Promise<ProvisionResult> => {
       const apiKey = request.apiKey.trim();
       const name = request.name.trim();
+      const hubUrl = (request.hubUrl ?? config.hubUrl).trim() || config.hubUrl;
       if (!/^fk_/i.test(apiKey)) throw new Error('API key phải bắt đầu bằng fk_');
       if (!name) throw new Error('Tên Nest không được để trống');
-      const hubHttp = config.hubUrl.replace(/^ws/i, 'http');
+      const hubHttp = hubUrl.replace(/^ws/i, 'http');
       return provisionNest({
         hubHttpUrl: new URL('/', hubHttp).toString(),
         apiKey,
@@ -282,6 +301,53 @@ function registerIpc(): void {
   });
 }
 
+/**
+ * System tray (#47): chấm amber, tooltip = trạng thái kết nối + số task
+ * đang chạy; click mở cửa sổ. Icon nhúng data URL — không đụng assets.
+ */
+function createTray(): void {
+  const icon = nativeImage.createFromDataURL(TRAY_ICON_DATA_URL);
+  tray = new Tray(icon);
+  tray.on('click', () => {
+    if (win && !win.isDestroyed()) {
+      win.show();
+      win.focus();
+    }
+  });
+  updateTray();
+}
+
+function updateTray(): void {
+  if (!tray) return;
+  const state = snapshot?.state ?? 'idle';
+  const label =
+    state === 'online'
+      ? 'đã kết nối'
+      : state === 'reconnecting'
+        ? 'đang kết nối lại'
+        : state === 'stopped'
+          ? 'đã ngắt'
+          : state === 'idle'
+            ? 'chờ cấu hình'
+            : 'đang kết nối';
+  const busy = snapshot?.activeTasks.filter(
+    (task) => task.phase !== 'settled' && task.phase !== 'aborted' && task.phase !== 'idle',
+  ).length ?? 0;
+  tray.setToolTip(`Nesty — ${label} · ${busy} task đang chạy`);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Mở Nesty', click: () => win?.show() },
+      { type: 'separator' },
+      { label: `${label} · ${busy} task đang chạy`, enabled: false },
+      { type: 'separator' },
+      {
+        label: 'Thoát',
+        click: () => app.quit(),
+      },
+    ]),
+  );
+}
+
 function createWindow(): void {
   win = new BrowserWindow({
     width: 1320,
@@ -299,6 +365,14 @@ function createWindow(): void {
     },
   });
   win.once('ready-to-show', () => win?.show());
+  // Đóng cửa sổ = thu về tray (tray vẫn giữ trạng thái kết nối); thoát hẳn
+  // qua menu tray hoặc Cmd/Ctrl+Q (before-quit đặt quitting).
+  win.on('close', (event) => {
+    if (!quitting) {
+      event.preventDefault();
+      win?.hide();
+    }
+  });
   win.on('closed', () => {
     win = null;
   });
@@ -315,12 +389,14 @@ app.whenReady().then(() => {
   loadConfig();
   registerIpc();
   createWindow();
+  createTray();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
 app.on('before-quit', () => {
+  quitting = true;
   const current = client;
   client = null;
   if (current) void current.stop();
