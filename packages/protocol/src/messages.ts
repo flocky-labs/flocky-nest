@@ -183,6 +183,8 @@ export interface TaskSettledPayload {
   outcome: SettleOutcome;
   /** Thay đổi uy tín (nếu gateway gửi kèm). */
   reputation_delta?: number;
+  /** Snapshot giá lúc settle (#46/j201) — hub gửi khi outcome = accepted. */
+  reward_credits?: number;
 }
 
 export type TaskSyncStatus = 'active' | 'cancelled' | 'reassigned';

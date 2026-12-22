@@ -170,7 +170,12 @@ export function decodeHubToNestFlat(raw: string | Uint8Array): HubToNestMessage 
       envelope.payload = { task_id: data.task_id, reason: data.reason };
       break;
     case 'task_settled':
-      envelope.payload = { task_id: data.task_id, outcome: data.outcome };
+      envelope.payload = {
+        task_id: data.task_id,
+        outcome: data.outcome,
+        // j201: snapshot reward lúc settle — pass-through khi hub gửi kèm.
+        ...(typeof data.reward_credits === 'number' ? { reward_credits: data.reward_credits } : {}),
+      };
       break;
     case 'task_sync': {
       // hub: {active:[{task_id, status: TaskStatus}]} → nesty {tasks:[…]} status chuẩn hoá (D14)
