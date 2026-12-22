@@ -1,8 +1,8 @@
-# Nesty
+# Flocky Nest
 
-**Nesty** là ứng dụng Nest chạy trên máy client: nó mở một kết nối **WSS outbound** tới `flocky-hub` (Flock Gateway), khai báo năng lực chạy local, nhận `task_offer` → gửi `bid` → được `task_assign` → tải tệp vào, kiểm `sha256`, chạy tool, PUT kết quả lên presigned URL → gửi `result_ready` → chờ `task_settled` rồi xoá sạch dữ liệu tạm.
+**Flocky Nest** là ứng dụng Nest chạy trên máy client: nó mở một kết nối **WSS outbound** tới `flocky-hub` (Flock Gateway), khai báo năng lực chạy local, nhận `task_offer` → gửi `bid` → được `task_assign` → tải tệp vào, kiểm `sha256`, chạy tool, PUT kết quả lên presigned URL → gửi `result_ready` → chờ `task_settled` rồi xoá sạch dữ liệu tạm.
 
-Nesty hiện thực đúng hợp đồng giao thức trong **doc 07 — Giao diện kết nối Nest** (v0.2) của bộ tài liệu Flock, cùng các ràng buộc ở doc 04 (Nest & danh mục năng lực) và doc 08 (Phase 3 — Nest daemon/SDK).
+Flocky Nest hiện thực đúng hợp đồng giao thức trong **doc 07 — Giao diện kết nối Nest** (v0.2) của bộ tài liệu Flock, cùng các ràng buộc ở doc 04 (Nest & danh mục năng lực) và doc 08 (Phase 3 — Nest daemon/SDK).
 
 > Trạng thái: **v0.1.0 — nền tảng giao thức + CLI + desktop**. Luồng end-to-end đã chạy được với hub giả lập trong test; provider thật (`bg_remove`, `transcribe`…) và đóng gói phát hành nằm ở các milestone sau — xem [docs/lo-trinh.md](docs/lo-trinh.md).
 
@@ -136,6 +136,11 @@ export const bgRemove: CapabilityProvider = {
 - [docs/giao-thuc-nest.md](docs/giao-thuc-nest.md) — đặc tả Nesty hiện thực theo doc 07 và danh sách điểm doc còn mở.
 - [docs/lo-truong.md](docs/lo-truong.md) — milestone, việc còn thiếu, câu hỏi mở.
 - Bộ tài liệu gốc Flock: [flocky-labs/flock](https://github.com/flocky-labs/flock) — đặc biệt `docs/07-giao-dien-ket-noi-nest.md`.
+
+## Ghi chú đổi tên (2026-12-22)
+
+- Repo đã đổi tên `flocky-labs/nesty-app` → **`flocky-labs/flocky-nest`** (GitHub tự redirect URL cũ). Sản phẩm gọi là **Flocky Nest** — daemon chạy trên mỗi **nest** (máy worker; mỗi nest giống một node trong mạng, khai báo năng lực và nhận việc qua WSS outbound tới hub).
+- Chưa đổi (giữ nguyên tới window rename riêng sau D10, không trộn vào migration IAM đang chạy): package names `@nesty/*`, CLI `nesty run`, chuỗi UI desktop, và các doc planning dùng thuật ngữ "Nesty".
 
 ## Giấy phép
 
