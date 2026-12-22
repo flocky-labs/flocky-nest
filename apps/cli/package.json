@@ -13,6 +13,7 @@
     "start": "node dist/index.js"
   },
   "dependencies": {
+    "@nesty/bg-remove": "*",
     "@nesty/nest-client": "*",
     "@nesty/protocol": "*"
   }

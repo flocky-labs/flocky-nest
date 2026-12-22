@@ -32,7 +32,8 @@ Tuỳ chọn cho "run":
   --name <name>      Tên Nest (env NESTY_NEST_NAME, mặc định hostname)
   --workdir <dir>    Thư mục input tạm, xoá sau mỗi task (env NESTY_WORK_DIR, mặc định ~/.nesty/work)
   --slots <n>        Số slot thực thi song song (env NESTY_MAX_SLOTS, mặc định 1)
-  --provider <id>    Capability expose, lặp lại được (mặc định mock.echo — chỉ để dev)
+  --provider <id>    Capability expose, lặp lại được (mock.echo | mock.bg_remove | bg_remove — mặc định mock.echo)
+  --model <path>     Model .onnx cho bg_remove (env NESTY_BG_REMOVE_MODEL, mặc định u2netp bundle)
   --wire <format>    envelope (doc 07 v2) | hub-flat (wire thật flocky-hub, #44) — mặc định hub-flat
 
 Khác:
@@ -45,14 +46,22 @@ function printLog(entry: LogEntry): void {
   console.log(`[${time}] ${entry.level.toUpperCase().padEnd(5)} ${entry.event}${detail}`);
 }
 
-function createProviders(ids: string[]): CapabilityProvider[] {
-  return ids.map((id) => {
-    if (id === 'mock.echo') return createMockProvider();
-    // Mock driver cho capability THẬT trong catalog hub (bg_remove 10/10) —
-    // chỉ để dev/E2E #44: chạy trọn vòng đời credit khi chưa có runner thật (P4).
-    if (id === 'mock.bg_remove') return createMockProvider({ capabilityId: 'bg_remove' });
-    throw new Error(`Provider "${id}" chưa có trong Nesty (hiện hỗ trợ: mock.echo, mock.bg_remove)`);
-  });
+async function createProviders(ids: string[], modelPath?: string): Promise<CapabilityProvider[]> {
+  return Promise.all(
+    ids.map(async (id) => {
+      if (id === 'mock.echo') return createMockProvider();
+      // Mock driver cho capability THẬT trong catalog hub (bg_remove 10/10) —
+      // chỉ để dev/E2E #44: chạy trọn vòng đời credit khi chưa có runner thật (P4).
+      if (id === 'mock.bg_remove') return createMockProvider({ capabilityId: 'bg_remove' });
+      // Runner thật #46 (NESTY-AC3): u2netp qua @onnxruntime-node, worker_threads.
+      // Import động — không nạp native runtime khi chỉ chạy mock.
+      if (id === 'bg_remove') {
+        const { createBgRemoveProvider } = await import('@nesty/bg-remove');
+        return createBgRemoveProvider(modelPath ? { modelPath } : {});
+      }
+      throw new Error(`Provider "${id}" chưa có trong Nesty (hiện hỗ trợ: mock.echo, mock.bg_remove, bg_remove)`);
+    }),
+  );
 }
 
 async function provision(argv: string[]): Promise<number> {
@@ -77,7 +86,7 @@ async function provision(argv: string[]): Promise<number> {
   const providerIds = (values.provider ?? process.env.NESTY_PROVIDERS?.split(',') ?? ['mock.echo'])
     .map((id) => id.trim())
     .filter(Boolean);
-  const providers = createProviders(providerIds);
+  const providers = await createProviders(providerIds);
   const result = await provisionNest({
     hubHttpUrl,
     apiKey,
@@ -106,6 +115,7 @@ async function run(argv: string[]): Promise<number> {
       slots: { type: 'string' },
       provider: { type: 'string', multiple: true },
       wire: { type: 'string' },
+      model: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' },
     },
@@ -146,7 +156,10 @@ async function run(argv: string[]): Promise<number> {
     .map((id) => id.trim())
     .filter(Boolean);
 
-  const providers = createProviders(providerIds);
+  const providers = await createProviders(
+    providerIds,
+    values.model ?? process.env.NESTY_BG_REMOVE_MODEL,
+  );
   const client = new NestClient({
     hubUrl,
     token,

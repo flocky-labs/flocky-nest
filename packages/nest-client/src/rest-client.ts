@@ -9,7 +9,7 @@
  *   trong response (nếu thắng) → tải input qua presigned GET refs (#45,
  *   verify sha256) → execute → PUT output → POST result
  */
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   manifestOf,
@@ -267,50 +267,66 @@ export class RestNestClient {
 
   async #runTask(provider: CapabilityProvider, assign: RestTaskAssign, offer: RestOffer): Promise<void> {
     await mkdir(this.#options.workDir, { recursive: true });
-    const startedAt = this.#options.now?.() ?? Date.now();
-    // exec_deadline_ms: hub gửi epoch ms (>1e12), doc 07 nói duration — như WSS (#44).
-    const rawDeadline = assign.exec_deadline_ms;
-    const nowMs = startedAt;
-    const isEpoch = rawDeadline > 1e12;
-    const deadlineAt = isEpoch ? rawDeadline : nowMs + rawDeadline;
-    // #45: tải input qua presigned GET refs (ưu tiên assign.inputs, fallback
-    // offer.inputs) + verify sha256 trước khi execute.
-    const refs = assign.inputs ?? offer.inputs ?? [];
-    const inputs = refs.length > 0 ? await this.#downloadInputs(assign.task_id, refs) : [];
-    const result = await provider.execute({
-      taskId: assign.task_id,
-      capabilityId: provider.capabilityId,
-      contractVersion: provider.contractVersion,
-      params: {},
-      inputs,
-      workDir: this.#options.workDir,
-      signal: new AbortController().signal,
-      deadlineAt,
-    });
-    const data = result.output.data;
-    if (!(data instanceof Uint8Array)) throw new Error('provider_output_invalid');
-    const digest = sha256Hex(data);
-    const selfCheck = result.selfCheck ?? { passed: true, details: `${data.byteLength} bytes` };
-    if (!selfCheck.passed) throw new Error(`self_check_failed: ${selfCheck.details ?? ''}`);
+    // Mỗi task một thư mục riêng (như WSS record.dir) — xoá sạch sau settle/fail (#46).
+    const taskDir = path.join(this.#options.workDir, assign.task_id.replace(/[^A-Za-z0-9._-]/g, '_'));
+    try {
+      await mkdir(taskDir, { recursive: true });
+      const startedAt = this.#options.now?.() ?? Date.now();
+      // exec_deadline_ms: hub gửi epoch ms (>1e12), doc 07 nói duration — như WSS (#44).
+      const rawDeadline = assign.exec_deadline_ms;
+      const nowMs = startedAt;
+      const isEpoch = rawDeadline > 1e12;
+      const deadlineAt = isEpoch ? rawDeadline : nowMs + rawDeadline;
+      // #45: tải input qua presigned GET refs (ưu tiên assign.inputs, fallback
+      // offer.inputs) + verify sha256 trước khi execute.
+      const refs = assign.inputs ?? offer.inputs ?? [];
+      const inputs = refs.length > 0 ? await this.#downloadInputs(taskDir, refs) : [];
+      const result = await provider.execute({
+        taskId: assign.task_id,
+        capabilityId: provider.capabilityId,
+        contractVersion: provider.contractVersion,
+        params: {},
+        inputs,
+        workDir: taskDir,
+        signal: new AbortController().signal,
+        deadlineAt,
+      });
+      const data = result.output.data;
+      if (!(data instanceof Uint8Array)) throw new Error('provider_output_invalid');
+      const digest = sha256Hex(data);
+      const selfCheck = result.selfCheck ?? { passed: true, details: `${data.byteLength} bytes` };
+      if (!selfCheck.passed) throw new Error(`self_check_failed: ${selfCheck.details ?? ''}`);
 
-    await this.#uploadWithRetry(assign.output_upload_url, result);
-    const { status } = await this.#call('POST', `/nest/tasks/${assign.task_id}/result`, {
-      output_file_id: assign.output_file_id,
-      declared_sha256: digest,
-      metrics: result.metrics ?? {},
-      self_check: { pass: selfCheck.passed, ...(selfCheck.details ? { details: selfCheck.details } : {}) },
-    });
-    if (status >= 400) throw new Error(`rest_result_failed: HTTP ${status}`);
-    this.#log('info', 'rest_result_ready', `đã nộp kết quả ${assign.task_id}`, {
-      task_id: assign.task_id,
-      sha256: digest,
-      input_count: inputs.length,
-    });
+      await this.#uploadWithRetry(assign.output_upload_url, result);
+      const { status } = await this.#call('POST', `/nest/tasks/${assign.task_id}/result`, {
+        output_file_id: assign.output_file_id,
+        declared_sha256: digest,
+        metrics: result.metrics ?? {},
+        self_check: { pass: selfCheck.passed, ...(selfCheck.details ? { details: selfCheck.details } : {}) },
+      });
+      if (status >= 400) throw new Error(`rest_result_failed: HTTP ${status}`);
+      this.#log('info', 'rest_result_ready', `đã nộp kết quả ${assign.task_id}`, {
+        task_id: assign.task_id,
+        sha256: digest,
+        input_count: inputs.length,
+      });
+    } finally {
+      await this.#cleanupTaskDir(taskDir);
+    }
+  }
+
+  /** Xoá thư mục tạm của task sau settle/fail (doc 07 §7). */
+  async #cleanupTaskDir(taskDir: string): Promise<void> {
+    try {
+      await rm(taskDir, { recursive: true, force: true });
+    } catch (error) {
+      this.#log('warn', 'rest_cleanup_failed', `${taskDir}: ${errorMessage(error)}`);
+    }
   }
 
   /** Tải input qua presigned GET + verify sha256 + ghi ra đĩa (doc 07 §7). */
-  async #downloadInputs(taskId: string, refs: InputFileRef[]): Promise<MaterializedInput[]> {
-    const dir = path.join(this.#options.workDir, taskId.replace(/[^A-Za-z0-9._-]/g, '_'), 'inputs');
+  async #downloadInputs(taskDir: string, refs: InputFileRef[]): Promise<MaterializedInput[]> {
+    const dir = path.join(taskDir, 'inputs');
     await mkdir(dir, { recursive: true });
     const materialized: MaterializedInput[] = [];
     for (const [index, ref] of refs.entries()) {

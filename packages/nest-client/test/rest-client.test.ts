@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -234,6 +234,49 @@ describe('RestNestClient — vòng lặp poll/bid/execute/result', () => {
       await client.stop();
     }
     expect(hub.requests.some((r) => r.url.includes('/result'))).toBe(false);
+  }, 5_000);
+
+  it('#46: temp dir của task được xoá sau khi nộp result (settle)', async () => {
+    const hub = fakeHubFetch();
+    const png = new TextEncoder().encode('png-bytes-e2e');
+    hub.setHubFile('f_in_cl', png);
+    hub.setBidResponse(200, {
+      task_id: 't_cleanup',
+      output_file_id: 'f_out_cl',
+      output_upload_url: 'http://hub.test/hub/files/f_out_cl?method=PUT&sig=x',
+      exec_deadline_ms: 60_000,
+      inputs: [
+        {
+          file_id: 'f_in_cl',
+          url: 'http://hub.test/hub/files/f_in_cl?method=get&exp=1&sig=y',
+          bytes: png.byteLength,
+          sha256: sha256Hex(png),
+        },
+      ],
+    });
+    const client = new RestNestClient({
+      hubHttpUrl: 'http://hub.test',
+      token: 'fkn_dev',
+      providers: [createMockProvider({ latencyMs: 5 })],
+      workDir: tmpDir,
+      pollIntervalMs: 20,
+      heartbeatIntervalMs: 3_600_000,
+      fetch: hub.fetch,
+    });
+    hub.setOffers([
+      { task_id: 't_cleanup', capability_id: 'mock.echo', title: 'X', bid_deadline_ms: 3000 },
+    ]);
+    client.start();
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    } finally {
+      await client.stop();
+    }
+    expect(hub.requests.some((r) => r.url.includes('/result'))).toBe(true);
+    // input đã materialize trong taskDir rồi bị xoá sạch sau settle
+    const taskDir = path.join(tmpDir, 't_cleanup');
+    await expect(readdir(taskDir)).rejects.toThrow();
+    await expect(readdir(path.join(tmpDir, 't_cleanup', 'inputs'))).rejects.toThrow();
   }, 5_000);
 
   it('#45: assign có inputs → tải qua presigned GET + verify sha256 → provider nhận input', async () => {
