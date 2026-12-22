@@ -22,8 +22,8 @@ Stack: TypeScript (ESM, Node ≥ 22.12 — khuyến nghị 24), npm workspaces, 
 ## Bắt đầu nhanh
 
 ```bash
-git clone https://github.com/flocky-labs/nesty-app.git
-cd nesty-app
+git clone https://github.com/flocky-labs/flocky-nest.git
+cd flocky-nest
 npm install            # thêm --include=dev nếu npm của bạn đang omit=dev
 npm run build          # protocol → nest-client → cli
 npm test               # 61 test: codec, state machine, backoff, kết nối, vòng đời task
