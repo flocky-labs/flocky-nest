@@ -14,6 +14,10 @@ import {
 } from '@nesty/nest-client';
 import type { HardwareManifest } from '@nesty/protocol';
 import { PROVIDER_CATALOG } from '../shared/catalog.js';
+// #54 (D4): bg_remove chạy trong worker thread qua @nesty/bg-remove (u2netp ONNX local).
+// external trong build-electron.mjs — native module không bundle được; bundle CJS cũng
+// vỡ import.meta.url trong bg-remove index, nên để chạy từ dist ESM thật của package.
+import { createBgRemoveProvider } from '@nesty/bg-remove';
 import type { ConnectRequest, DesktopState, CreditsSummary, ProvisionRequest, PublicConfig } from '../shared/types.js';
 
 interface StoredConfig {
@@ -29,7 +33,7 @@ const DEFAULT_CONFIG: StoredConfig = {
   hubUrl: 'ws://127.0.0.1:8080/nest/ws',
   name: `Nest-${os.hostname()}`,
   slots: 2,
-  enabledProviders: ['mock.echo'],
+  enabledProviders: ['mock.echo', 'bg_remove'],
   tokenEnc: null,
 };
 
@@ -142,6 +146,13 @@ function pushState(): void {
 function buildProviders(enabledIds: string[]): CapabilityProvider[] {
   const providers: CapabilityProvider[] = [];
   if (enabledIds.includes('mock.echo')) providers.push(createMockProvider());
+  if (enabledIds.includes('bg_remove')) {
+    // #54 (D4): modelPath tường minh — defaultModelPath trong @nesty/bg-remove dùng
+    // new URL(rel, import.meta.url) vỡ khi bundle CJS (esbuild shim ERR_INVALID_URL).
+    providers.push(
+      createBgRemoveProvider({ modelPath: path.join(__dirname, '..', 'models', 'u2netp.onnx') }),
+    );
+  }
   return providers;
 }
 

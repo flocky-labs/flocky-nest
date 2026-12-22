@@ -1,9 +1,23 @@
 import { build } from 'esbuild';
+import { copyFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const repoRoot = path.resolve(root, '../..');
 
 await build({
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node22',
+  // onnxruntime-node là native module — không bundle được, require runtime
+  // từ node_modules (D4 #54, bg_remove). @nesty/bg-remove để external toàn phần:
+  // index của nó resolve worker theo `import.meta.url`, vốn vỡ khi bundle CJS —
+  // chạy từ dist ESM thật của package thì Worker path đúng tự nhiên.
+  external: ['electron', 'onnxruntime-node', 'onnxruntime-common', 'pngjs', '@nesty/bg-remove'],
+  sourcemap: true,
+  logLevel: 'info',
   entryPoints: {
     main: 'electron/main.ts',
     preload: 'electron/preload.ts',
@@ -11,11 +25,12 @@ await build({
   absWorkingDir: root,
   outdir: 'dist-electron',
   outExtension: { '.js': '.cjs' },
-  bundle: true,
-  platform: 'node',
-  format: 'cjs',
-  target: 'node22',
-  external: ['electron'],
-  sourcemap: true,
-  logLevel: 'info',
 });
+
+// Model u2netp cho bg_remove (#54): main truyền modelPath tường minh
+// `../models/u2netp.onnx` từ dist-electron/main.cjs → apps/desktop/models/.
+mkdirSync(path.join(root, 'models'), { recursive: true });
+copyFileSync(
+  path.join(repoRoot, 'packages/bg-remove/models/u2netp.onnx'),
+  path.join(root, 'models/u2netp.onnx'),
+);

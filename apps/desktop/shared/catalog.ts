@@ -12,8 +12,9 @@ export const PROVIDER_CATALOG: ProviderInfo[] = [
   {
     id: 'bg_remove',
     label: 'Tách nền',
-    description: 'Dự kiến ở M2 — cần đóng gói Rembg/BiRefNet chạy local.',
-    implemented: false,
+    description:
+      'Tách nền ảnh bằng u2netp chạy local (NESTY-AC3/D4). Model placeholder — model chính thức chờ Nolan chốt, follow-up riêng.',
+    implemented: true,
   },
   {
     id: 'transcribe',
