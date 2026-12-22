@@ -2,10 +2,10 @@ import type { CreditsSummary } from '../../shared/types.js';
 import { timeAgo } from '../format.js';
 
 /**
- * Credits earned (#47): tổng reward tích luỹ phiên này. Hợp đồng
- * task_settled hiện chỉ báo outcome — chưa mang số credits (bổ sung
- * reward_credits thuộc #46), nên thẻ hiển thị theo số task được nhận;
- * nhãn giải thích rõ điều đó thay vì bịa số credits.
+ * Credits earned (#47 + follow-up j201): tổng reward tích luỹ phiên này.
+ * Hub (từ #46) gửi kèm `reward_credits` trong task_settled — khi đã nhận
+ * được ít nhất một số thật, hiện tổng credits; nếu chưa (hub cũ), fallback
+ * đếm theo số task được nhận thay vì bịa số credits.
  */
 export function CreditsCard({
   credits,
@@ -14,6 +14,7 @@ export function CreditsCard({
   credits: CreditsSummary;
   now: number;
 }) {
+  const hasRealCredits = credits.creditsEarned > 0;
   return (
     <section aria-labelledby="credits-heading" className="mt-10">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -25,14 +26,15 @@ export function CreditsCard({
         </p>
       </div>
       <p className="mt-3 font-display text-[2.6rem] leading-none font-medium text-ink">
-        {credits.tasksAccepted}
+        {hasRealCredits ? credits.creditsEarned : credits.tasksAccepted}
         <span className="ml-2 align-middle font-body text-sm font-normal text-ink-soft">
-          task được nhận
+          {hasRealCredits ? 'credits' : 'task được nhận'}
         </span>
       </p>
       <p className="mt-2 max-w-[56ch] text-sm leading-relaxed text-ink-soft">
-        Mỗi task được hub nhận sẽ cộng vào đây. Số credits theo từng capability sẽ hiện chính xác
-        khi hub gửi kèm reward trong thông báo task_settled.
+        {hasRealCredits
+          ? 'Tổng reward hub gửi kèm trong thông báo task_settled của phiên này.'
+          : 'Mỗi task được hub nhận sẽ cộng vào đây. Số credits theo từng capability sẽ hiện chính xác khi hub gửi kèm reward trong thông báo task_settled.'}
       </p>
     </section>
   );

@@ -39,7 +39,9 @@ let config: StoredConfig = { ...DEFAULT_CONFIG };
 let snapshot: ClientSnapshot | null = null;
 let logs: LogEntry[] = [];
 let notice: string | null = null;
-let credits: CreditsSummary = { tasksAccepted: 0, updatedAt: null };
+let credits: CreditsSummary = { tasksAccepted: 0, creditsEarned: 0, updatedAt: null };
+/** TaskSettledPayload sau merge rest-input (#46) có thêm reward_credits optional. */
+type TaskSnapshotWithReward = TaskSnapshot & { reward_credits?: number };
 let tray: Tray | null = null;
 let quitting = false;
 
@@ -167,7 +169,7 @@ async function startClient(token: string): Promise<void> {
   logs = [];
   notice = null;
   // Credits earned tính theo phiên kết nối (#47) — reset khi vào lại.
-  credits = { tasksAccepted: 0, updatedAt: null };
+  credits = { tasksAccepted: 0, creditsEarned: 0, updatedAt: null };
 
   const slots = Math.max(1, Math.round(config.slots));
   const providers = buildProviders(config.enabledProviders);
@@ -194,11 +196,16 @@ async function startClient(token: string): Promise<void> {
     pushState();
   });
   next.on('task', (task: TaskSnapshot) => {
-    // #47 credits earned: TaskSettled hiện chỉ có outcome (không kèm số
-    // credits — protocol scaffold #44). Đếm accepted ở đây; mở rộng thành
-    // tổng reward thật khi #46 thêm reward_credits vào payload.
+    // #47 + follow-up (j201): reward_credits là field optional của
+    // TaskSettledPayload — merge từ feat/mvp-p4-rest-input (#46). Trước
+    // merge field vắng → fallback đếm accepted, creditsEarned giữ 0.
     if (task.phase === 'settled' && task.outcome === 'accepted') {
-      credits = { tasksAccepted: credits.tasksAccepted + 1, updatedAt: Date.now() };
+      const reward = (task as TaskSnapshotWithReward).reward_credits;
+      credits = {
+        tasksAccepted: credits.tasksAccepted + 1,
+        creditsEarned: credits.creditsEarned + (typeof reward === 'number' ? reward : 0),
+        updatedAt: Date.now(),
+      };
     }
     snapshot = next.snapshot();
     pushState();

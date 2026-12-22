@@ -24,6 +24,8 @@ export interface PublicConfig {
  */
 export interface CreditsSummary {
   tasksAccepted: number;
+  /** Tổng reward_credits thật từ task_settled (0 khi hub chưa gửi field này). */
+  creditsEarned: number;
   updatedAt: number | null;
 }
 
