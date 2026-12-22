@@ -1,4 +1,4 @@
-import type { ClientSnapshot, LogEntry } from '@nesty/nest-client';
+import type { ClientSnapshot, LogEntry, ProvisionResult } from '@nesty/nest-client';
 
 export interface ProviderInfo {
   id: string;
@@ -33,6 +33,12 @@ export interface ConnectRequest {
   token?: string;
 }
 
+export interface ProvisionRequest {
+  /** API key `fk_…` có scope `nest:provision` — lấy từ trang web Flocky. */
+  apiKey: string;
+  name: string;
+}
+
 /** API preload expose cho renderer qua `window.nesty`. */
 export interface NestyBridge {
   getState(): Promise<DesktopState>;
@@ -40,4 +46,6 @@ export interface NestyBridge {
   connect(request: ConnectRequest): Promise<void>;
   disconnect(): Promise<void>;
   setProvider(id: string, enabled: boolean): Promise<void>;
+  /** Đổi API key `fk_` lấy device token `fkn_` (onboarding — UI cho Leo). */
+  provision(request: ProvisionRequest): Promise<ProvisionResult>;
 }

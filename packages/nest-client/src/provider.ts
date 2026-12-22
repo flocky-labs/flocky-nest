@@ -61,7 +61,8 @@ export function acceptsOffer(provider: CapabilityProvider, offer: TaskOfferPaylo
   if (provider.capabilityId !== offer.capability_id) {
     return { ok: false, reason: 'capability_mismatch' };
   }
-  if (provider.contractVersion !== offer.contract_version) {
+  // Hub không gửi contract_version trong offer (#44 D10) — chỉ kiểm khi hub gửi.
+  if (offer.contract_version !== undefined && provider.contractVersion !== offer.contract_version) {
     return { ok: false, reason: 'contract_version_mismatch' };
   }
   const maxBytes = provider.accepts.input_max_mb * 1024 * 1024;
@@ -71,9 +72,13 @@ export function acceptsOffer(provider: CapabilityProvider, offer: TaskOfferPaylo
       return { ok: false, reason: 'input_too_large' };
     }
     if (!wildcardFormat) {
-      const ext = extensionOf(input.name);
-      if (!provider.accepts.formats.includes(ext)) {
-        return { ok: false, reason: 'input_format_unsupported' };
+      // Hub gửi file_id thay vì name — khi không suy được đuôi file thì chấp nhận (D10).
+      const label = input.name ?? input.file_id;
+      if (label !== undefined) {
+        const ext = extensionOf(label);
+        if (!provider.accepts.formats.includes(ext)) {
+          return { ok: false, reason: 'input_format_unsupported' };
+        }
       }
     }
   }

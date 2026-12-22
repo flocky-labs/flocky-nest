@@ -6,7 +6,9 @@ import {
   TaskStateMachine,
   createEnvelope,
   decodeHubToNest,
+  decodeHubToNestFlat,
   encodeNestToHub,
+  encodeNestToHubFlat,
   type CapabilityCatalogEntry,
   type CapabilityDeclaration,
   type HardwareManifest,
@@ -92,6 +94,11 @@ export interface NestClientOptions {
   /** Thư mục làm việc cho input tạm — xoá sạch sau mỗi task. */
   workDir: string;
   maxConcurrentTasks?: number;
+  /**
+   * Wire format: 'envelope' (doc 07 v2 — mock hub/test) hoặc 'hub-flat'
+   * (wire thật của flocky-hub @ b2e93b6 — #44 D1). Mặc định 'envelope'.
+   */
+  wireFormat?: WireFormat;
   /** Heartbeat 20s/lần (doc 07 §4). */
   pingIntervalMs?: number;
   /** Quá 60s không có pong → coi như mất kết nối, đóng để reconnect. */
@@ -110,6 +117,8 @@ export interface NestClientOptions {
 }
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+export type WireFormat = 'envelope' | 'hub-flat';
 
 interface TaskRecord {
   taskId: string;
@@ -158,6 +167,7 @@ export class NestClient {
   readonly #retryBaseDelayMs: number;
   readonly #backoff: BackoffOptions;
   readonly #maxConcurrentTasks: number;
+  readonly #wireFormat: WireFormat;
 
   #providers = new Map<string, CapabilityProvider>();
   #state: ConnectionState = 'idle';
@@ -191,6 +201,7 @@ export class NestClient {
       1,
       options.maxConcurrentTasks ?? options.hardware.max_concurrent_tasks ?? 1,
     );
+    this.#wireFormat = options.wireFormat ?? 'envelope';
     for (const provider of options.providers) {
       this.#providers.set(provider.capabilityId, provider);
     }
@@ -390,7 +401,9 @@ export class NestClient {
     if (!socket) return false;
     try {
       const message = createEnvelope(type, payload) as NestToHubMessage;
-      socket.send(encodeNestToHub(message));
+      socket.send(
+        this.#wireFormat === 'hub-flat' ? encodeNestToHubFlat(message) : encodeNestToHub(message),
+      );
       return true;
     } catch (error) {
       if (error instanceof ProtocolError) {
@@ -410,7 +423,8 @@ export class NestClient {
     const text = await socketDataToText(data);
     let message: HubToNestMessage;
     try {
-      message = decodeHubToNest(text);
+      message =
+        this.#wireFormat === 'hub-flat' ? decodeHubToNestFlat(text) : decodeHubToNest(text);
     } catch (error) {
       const code = error instanceof ProtocolError ? error.code : 'INVALID_MESSAGE';
       this.#log('warn', 'message_rejected', errorMessage(error), { code });
@@ -481,7 +495,9 @@ export class NestClient {
     const kept: CapabilityProvider[] = [];
     for (const provider of this.#providers.values()) {
       const entry = byId.get(provider.capabilityId);
-      if (entry && entry.contract_version === provider.contractVersion) {
+      // Hub không gửi contract_version trong CatalogEntry (#44 D15) → giữ provider,
+      // schema do params_schema/input_max_mb bảo đảm. Có version thì phải khớp.
+      if (entry && (entry.contract_version === undefined || entry.contract_version === provider.contractVersion)) {
         kept.push(provider);
       } else {
         this.#log('info', 'capability_dropped', `rời khỏi ${provider.capabilityId} theo capability_sync`, {
@@ -630,7 +646,7 @@ export class NestClient {
       const result = await record.provider.execute({
         taskId: record.taskId,
         capabilityId: record.capabilityId,
-        contractVersion: record.offer.contract_version,
+        contractVersion: record.offer.contract_version ?? record.provider.contractVersion,
         params: record.offer.params,
         inputs,
         workDir: record.dir,
@@ -650,14 +666,16 @@ export class NestClient {
       };
       if (!selfCheck.passed) throw new Error(`self_check_failed: ${selfCheck.details ?? ''}`);
 
-      const uploadUrl = assign.upload_urls.result;
-      await this.#uploadWithRetry(uploadUrl, result, record.controller.signal);
+      // PUT output lên presigned URL nhận từ assign (D11); hub tự hash verify
+      // declared_sha256 — nest không tự khai url (D5, cập nhật doc 07 v2 #43).
+      await this.#uploadWithRetry(assign.output_upload_url, result, record.controller.signal);
       if (record.finalized) return;
 
       const execMs = Math.max(0, Math.round(this.#now() - startedAt));
       const sent = this.#send('result_ready', {
         task_id: record.taskId,
-        output: { url: uploadUrl, bytes: data.byteLength, sha256: digest },
+        output_file_id: assign.output_file_id,
+        declared_sha256: digest,
         metrics: {
           ...result.metrics,
           exec_ms: execMs,
@@ -690,22 +708,24 @@ export class NestClient {
     const signal = record.controller.signal;
     const materialized: MaterializedInput[] = [];
     for (const [index, ref] of record.offer.inputs.entries()) {
+      // Hub gửi file_id thay vì name (#44 D10) — dùng tên hiển thị tốt nhất có.
+      const label = ref.name ?? ref.file_id ?? `input-${index}`;
       const response = await this.#fetch(ref.url, { signal });
       if (!response.ok) {
-        throw new Error(`download_failed: HTTP ${response.status} (${ref.name})`);
+        throw new Error(`download_failed: HTTP ${response.status} (${label})`);
       }
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (!sha256Matches(bytes, ref.sha256)) {
-        throw new Error(`INPUT_CORRUPT: sha256 không khớp (${ref.name})`);
+        throw new Error(`INPUT_CORRUPT: sha256 không khớp (${label})`);
       }
       if (ref.bytes > 0 && bytes.byteLength !== ref.bytes) {
-        throw new Error(`INPUT_CORRUPT: bytes không khớp (${ref.name})`);
+        throw new Error(`INPUT_CORRUPT: bytes không khớp (${label})`);
       }
-      const safeName = path.basename(ref.name).replace(/[^A-Za-z0-9._-]/g, '_') || 'input';
+      const safeName = path.basename(label).replace(/[^A-Za-z0-9._-]/g, '_') || 'input';
       const filePath = path.join(dir, `${index}-${safeName}`);
       await writeFile(filePath, bytes);
       materialized.push({
-        name: ref.name,
+        name: label,
         path: filePath,
         bytes: bytes.byteLength,
         sha256: ref.sha256.toLowerCase(),

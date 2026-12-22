@@ -212,6 +212,9 @@ function createDemoBridge(): NestyBridge {
       log('info', 'capability_update', `${enabled ? 'bật' : 'tắt'} ${id} (bản mô phỏng)`);
       emit();
     },
+    async provision() {
+      throw new Error('Provision chỉ có trong ứng dụng desktop (Electron) — bản mô phỏng không hỗ trợ.');
+    },
   };
 }
 

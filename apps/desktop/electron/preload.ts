@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { ProvisionResult } from '@nesty/nest-client';
 import type { ConnectRequest, DesktopState, NestyBridge } from '../shared/types.js';
 
 const bridge: NestyBridge = {
@@ -14,6 +15,8 @@ const bridge: NestyBridge = {
   disconnect: () => ipcRenderer.invoke('nesty:disconnect') as Promise<void>,
   setProvider: (id: string, enabled: boolean) =>
     ipcRenderer.invoke('nesty:set-provider', id, enabled) as Promise<void>,
+  provision: (request: { apiKey: string; name: string }) =>
+    ipcRenderer.invoke('nesty:provision', request) as Promise<ProvisionResult>,
 };
 
 contextBridge.exposeInMainWorld('nesty', bridge);

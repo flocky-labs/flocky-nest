@@ -37,10 +37,15 @@ export interface CapabilityManifest {
   capabilities: CapabilityDeclaration[];
 }
 
-/** Mục trong catalog gateway gửi kèm `welcome` / `capability_sync`. */
+/**
+ * Mục trong catalog gateway gửi kèm `welcome` / `capability_sync`.
+ * `contract_version` tuỳ chọn: flocky-hub hiện KHÔNG gửi trường này trong
+ * CatalogEntry (#44 D15) — khi thiếu, nest giữ provider và tự kiểm bằng
+ * contractVersion khai báo lúc hello.
+ */
 export interface CapabilityCatalogEntry {
   capability_id: string;
-  contract_version: string;
+  contract_version?: string;
   params_schema?: Record<string, unknown>;
   input_max_mb?: number;
   formats?: string[];
@@ -76,20 +81,20 @@ export interface BidPayload {
   slot: number;
 }
 
-export interface ResultOutput {
-  url: string;
-  bytes: number;
-  sha256: string;
-}
-
 export interface SelfCheck {
   passed: boolean;
   details?: string;
 }
 
+/**
+ * Kết quả nộp về — KHÔNG có output url: nest PUT bytes lên presigned URL nhận
+ * từ `task_assign.output_upload_url`, hub tự hash và verify `declared_sha256`
+ * fail-closed (cập nhật doc 07 v2 #43; #44 D5).
+ */
 export interface ResultReadyPayload {
   task_id: string;
-  output: ResultOutput;
+  output_file_id: string;
+  declared_sha256: string;
   metrics: Record<string, unknown>;
   self_check: SelfCheck;
 }
@@ -125,14 +130,21 @@ export interface WelcomePayload {
   session_id: string;
   contract_version?: string;
   capability_sync?: CapabilitySyncPayload;
+  /** flocky-hub gửi kèm (epoch ms) — chỉ để quan sát (#44 D8). */
+  server_time_ms?: number;
 }
 
 export interface PongPayload {
   server_time_ms?: number;
 }
 
+/**
+ * File input đính kèm offer. flocky-hub gửi `file_id` (không có `name`),
+ * doc 07 v2 định nghĩa `name` — nesty chấp nhận một trong hai (#44 D10).
+ */
 export interface InputFileRef {
-  name: string;
+  name?: string;
+  file_id?: string;
   url: string;
   bytes: number;
   sha256: string;
@@ -141,7 +153,8 @@ export interface InputFileRef {
 export interface TaskOfferPayload {
   task_id: string;
   capability_id: string;
-  contract_version: string;
+  /** flocky-hub hiện không gửi — nest tự kiểm bằng contractVersion của provider (#44 D10). */
+  contract_version?: string;
   title: string;
   params: Record<string, unknown>;
   inputs: InputFileRef[];
@@ -151,7 +164,10 @@ export interface TaskOfferPayload {
 
 export interface TaskAssignPayload {
   task_id: string;
-  upload_urls: { result: string };
+  /** File record đã cấp sẵn cho output — nhả lại trong `result_ready` (#44 D11, cập nhật doc 07 v2 #43). */
+  output_file_id: string;
+  /** Presigned PUT cho output — nest tự tính sha256, hub verify fail-closed. */
+  output_upload_url: string;
   exec_deadline_ms: number;
 }
 
