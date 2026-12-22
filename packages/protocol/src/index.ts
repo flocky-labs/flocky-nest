@@ -19,6 +19,12 @@ export {
 } from './codec.js';
 
 export {
+  decodeHubToNestFlat,
+  encodeNestToHubFlat,
+  normalizeTaskSyncStatus,
+} from './hub-flat.js';
+
+export {
   IllegalTaskTransitionError,
   TASK_TRANSITIONS,
   TaskStateMachine,
@@ -56,7 +62,6 @@ export type {
   PingPayload,
   PongMessage,
   PongPayload,
-  ResultOutput,
   ResultReadyMessage,
   ResultReadyPayload,
   SelfCheck,

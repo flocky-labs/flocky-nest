@@ -210,20 +210,21 @@ describe('vòng đời task (doc 07 §5–7)', () => {
 
     hub.broadcast('task_assign', {
       task_id: 't_001',
-      upload_urls: { result: hub.fileUrl('out-001') },
+      output_file_id: 'out-001', output_upload_url: hub.fileUrl('out-001'),
       exec_deadline_ms: 5000,
     });
     const ready = await hub.waitFor('result_ready');
     expect(ready.payload.task_id).toBe('t_001');
-    expect(ready.payload.output.url).toBe(hub.fileUrl('out-001'));
+    expect(ready.payload.output_file_id).toBe('out-001');
     expect(ready.payload.self_check.passed).toBe(true);
     expect(typeof ready.payload.metrics.exec_ms).toBe('number');
     expect(ready.payload.metrics.model_used).toBe('echo');
 
     const uploaded = hub.files.get('out-001');
     expect(uploaded).toBeInstanceOf(Uint8Array);
-    expect(ready.payload.output.bytes).toBe(uploaded?.byteLength);
-    expect(ready.payload.output.sha256).toBe(sha256Hex(uploaded ?? new Uint8Array()));
+    // Hub không nhận url — nest khai output_file_id + declared_sha256,
+    // hub tự hash bytes đã PUT để verify (#44 D5).
+    expect(ready.payload.declared_sha256).toBe(sha256Hex(uploaded ?? new Uint8Array()));
     const summary = JSON.parse(new TextDecoder().decode(uploaded)) as {
       echo: boolean;
       task_id: string;
@@ -306,7 +307,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     await hub.waitFor('bid');
     hub.broadcast('task_assign', {
       task_id: 't_1',
-      upload_urls: { result: hub.fileUrl('out-1') },
+      output_file_id: 'out-1', output_upload_url: hub.fileUrl('out-1'),
       exec_deadline_ms: 5000,
     });
     await waitUntil(() => phasesOf('t_1').includes('executing'));
@@ -339,7 +340,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     await hub.waitFor('bid');
     hub.broadcast('task_assign', {
       task_id: 't_slow',
-      upload_urls: { result: hub.fileUrl('out-slow') },
+      output_file_id: 'out-slow', output_upload_url: hub.fileUrl('out-slow'),
       exec_deadline_ms: 40,
     });
     await waitUntil(() => snap().recentTasks[0]?.phase === 'aborted' && snap().activeSlots === 0);
@@ -366,7 +367,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     await hub.waitFor('bid');
     hub.broadcast('task_assign', {
       task_id: 't_corrupt',
-      upload_urls: { result: hub.fileUrl('out-corrupt') },
+      output_file_id: 'out-corrupt', output_upload_url: hub.fileUrl('out-corrupt'),
       exec_deadline_ms: 5000,
     });
     await waitUntil(() => snap().recentTasks[0]?.phase === 'aborted' && snap().activeSlots === 0);
@@ -386,7 +387,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     await hub.waitFor('bid');
     hub.broadcast('task_assign', {
       task_id: 't_retry',
-      upload_urls: { result: hub.fileUrl('out-retry') },
+      output_file_id: 'out-retry', output_upload_url: hub.fileUrl('out-retry'),
       exec_deadline_ms: 5000,
     });
     const ready = await hub.waitFor('result_ready');
@@ -405,7 +406,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     await hub.waitFor('bid');
     hub.broadcast('task_assign', {
       task_id: 't_fail',
-      upload_urls: { result: hub.fileUrl('out-fail') },
+      output_file_id: 'out-fail', output_upload_url: hub.fileUrl('out-fail'),
       exec_deadline_ms: 5000,
     });
     await waitUntil(() => snap().recentTasks[0]?.phase === 'aborted' && snap().activeSlots === 0);
@@ -426,7 +427,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     await hub.waitFor('bid');
     hub.broadcast('task_assign', {
       task_id: 't_forbidden',
-      upload_urls: { result: hub.fileUrl('out-forbidden') },
+      output_file_id: 'out-forbidden', output_upload_url: hub.fileUrl('out-forbidden'),
       exec_deadline_ms: 5000,
     });
     await waitUntil(() => snap().recentTasks[0]?.phase === 'aborted' && snap().activeSlots === 0);
@@ -445,7 +446,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     await hub.waitFor('bid');
     hub.broadcast('task_assign', {
       task_id: 't_sync',
-      upload_urls: { result: hub.fileUrl('out-sync') },
+      output_file_id: 'out-sync', output_upload_url: hub.fileUrl('out-sync'),
       exec_deadline_ms: 5000,
     });
     await hub.waitFor('result_ready');
@@ -469,7 +470,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     await hub.waitFor('bid');
     hub.broadcast('task_assign', {
       task_id: 't_keep',
-      upload_urls: { result: hub.fileUrl('out-keep') },
+      output_file_id: 'out-keep', output_upload_url: hub.fileUrl('out-keep'),
       exec_deadline_ms: 5000,
     });
     hub.broadcast('task_sync', { tasks: [{ task_id: 't_keep', status: 'active' }] });

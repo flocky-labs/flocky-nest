@@ -5,6 +5,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import {
   NestClient,
+  provisionNest,
   createMockProvider,
   type CapabilityProvider,
   type LogEntry,
@@ -16,7 +17,14 @@ const VERSION = '0.1.0';
 const HELP = `nesty ${VERSION} — Nest daemon trên máy client (Nest Protocol, doc 07)
 
 Cách dùng:
+  nesty provision --hub-http <url> --api-key <fk_...> [tuỳ chọn]
   nesty run --token <fkn_...> [tuỳ chọn]
+
+Tuỳ chọn cho "provision" (đổi API key fk_ scope nest:provision lấy device token fkn_):
+  --hub-http <url>   HTTP endpoint của flocky-hub (env NESTY_HUB_HTTP_URL, mặc định http://127.0.0.1:8080)
+  --api-key <key>    API key fk_… (env NESTY_API_KEY) — bắt buộc
+  --name <name>      Tên Nest (mặc định hostname)
+  --provider <id>    Capability khai báo, lặp lại được (mặc định mock.echo)
 
 Tuỳ chọn cho "run":
   --hub <url>        WSS endpoint của flocky-hub (env NESTY_HUB_URL, mặc định ws://127.0.0.1:8080/nest/ws)
@@ -25,6 +33,7 @@ Tuỳ chọn cho "run":
   --workdir <dir>    Thư mục input tạm, xoá sau mỗi task (env NESTY_WORK_DIR, mặc định ~/.nesty/work)
   --slots <n>        Số slot thực thi song song (env NESTY_MAX_SLOTS, mặc định 1)
   --provider <id>    Capability expose, lặp lại được (mặc định mock.echo — chỉ để dev)
+  --wire <format>    envelope (doc 07 v2) | hub-flat (wire thật flocky-hub, #44) — mặc định hub-flat
 
 Khác:
   nesty --version | --help
@@ -39,11 +48,53 @@ function printLog(entry: LogEntry): void {
 function createProviders(ids: string[]): CapabilityProvider[] {
   return ids.map((id) => {
     if (id === 'mock.echo') return createMockProvider();
-    throw new Error(`Provider "${id}" chưa có trong Nesty (hiện hỗ trợ: mock.echo)`);
+    // Mock driver cho capability THẬT trong catalog hub (bg_remove 10/10) —
+    // chỉ để dev/E2E #44: chạy trọn vòng đời credit khi chưa có runner thật (P4).
+    if (id === 'mock.bg_remove') return createMockProvider({ capabilityId: 'bg_remove' });
+    throw new Error(`Provider "${id}" chưa có trong Nesty (hiện hỗ trợ: mock.echo, mock.bg_remove)`);
   });
 }
 
+async function provision(argv: string[]): Promise<number> {
+  const { values } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      'hub-http': { type: 'string' },
+      'api-key': { type: 'string' },
+      name: { type: 'string' },
+      provider: { type: 'string', multiple: true },
+      help: { type: 'boolean', short: 'h' },
+    },
+  });
+  const hubHttpUrl = values['hub-http'] ?? process.env.NESTY_HUB_HTTP_URL ?? 'http://127.0.0.1:8080';
+  const apiKey = values['api-key'] ?? process.env.NESTY_API_KEY;
+  if (!apiKey) {
+    console.error('Thiếu API key — truyền --api-key <fk_...> hoặc đặt NESTY_API_KEY.');
+    return 2;
+  }
+  const name = values.name ?? process.env.NESTY_NEST_NAME ?? `Nest-${os.hostname()}`;
+  const providerIds = (values.provider ?? process.env.NESTY_PROVIDERS?.split(',') ?? ['mock.echo'])
+    .map((id) => id.trim())
+    .filter(Boolean);
+  const providers = createProviders(providerIds);
+  const result = await provisionNest({
+    hubHttpUrl,
+    apiKey,
+    name,
+    hardware: detectHardware(name, 1),
+    providers,
+  });
+  console.log(`Đã đăng ký nest ${result.nest_id}`);
+  console.log(`NESTY_TOKEN=${result.device_token}`);
+  console.log('Lưu token an toàn (không đưa vào log/share) rồi chạy: nesty run --token <fkn_…>');
+  return 0;
+}
+
 async function run(argv: string[]): Promise<number> {
+  const verb = argv.find((arg) => !arg.startsWith('-'));
+  if (verb === 'provision') return provision(argv.filter((arg) => arg !== 'provision'));
+
   const { values } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -54,6 +105,7 @@ async function run(argv: string[]): Promise<number> {
       workdir: { type: 'string' },
       slots: { type: 'string' },
       provider: { type: 'string', multiple: true },
+      wire: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' },
     },
@@ -62,6 +114,11 @@ async function run(argv: string[]): Promise<number> {
   if (values.version) {
     console.log(VERSION);
     return 0;
+  }
+  const wire = values.wire ?? process.env.NESTY_WIRE ?? 'hub-flat';
+  if (wire !== 'envelope' && wire !== 'hub-flat') {
+    console.error(`--wire phải là "envelope" hoặc "hub-flat" (nhận: "${wire}")`);
+    return 2;
   }
   if (values.help || argv.length === 0) {
     console.log(HELP);
@@ -98,6 +155,7 @@ async function run(argv: string[]): Promise<number> {
     providers,
     workDir,
     maxConcurrentTasks: slots,
+    wireFormat: wire,
     logger: printLog,
   });
 
@@ -114,7 +172,7 @@ async function run(argv: string[]): Promise<number> {
     void entry;
   });
 
-  console.log(`Nesty ${VERSION} — ${name} kết nối ${hubUrl}`);
+  console.log(`Nesty ${VERSION} — ${name} kết nối ${hubUrl} (wire: ${wire})`);
   console.log(`Capabilities: ${providerIds.join(', ')} · workdir: ${workDir}`);
   client.start();
 

@@ -145,7 +145,8 @@ function validateCapabilitySync(payload: Obj, path: string): void {
     const p = `${path}.catalog[${i}]`;
     if (!isObj(entry)) fail('INVALID_PAYLOAD', `${p}: cần object`);
     requireString(entry, 'capability_id', p);
-    requireString(entry, 'contract_version', p);
+    // contract_version tuỳ chọn — flocky-hub không gửi trường này (#44 D15).
+    optionalString(entry, 'contract_version', p);
   });
 }
 
@@ -155,6 +156,7 @@ function validateHubToNestPayload(type: string, payload: Obj): void {
     case 'welcome': {
       requireString(payload, 'session_id', path);
       optionalString(payload, 'contract_version', path);
+      if (payload.server_time_ms !== undefined) requireNumber(payload, 'server_time_ms', path);
       if (payload.capability_sync !== undefined) {
         if (!isObj(payload.capability_sync)) fail('INVALID_PAYLOAD', `${path}.capability_sync: cần object`);
         validateCapabilitySync(payload.capability_sync, `${path}.capability_sync`);
@@ -168,14 +170,20 @@ function validateHubToNestPayload(type: string, payload: Obj): void {
     case 'task_offer': {
       requireString(payload, 'task_id', path);
       requireString(payload, 'capability_id', path);
-      requireString(payload, 'contract_version', path);
+      // contract_version tuỳ chọn — flocky-hub không gửi (#44 D10).
+      optionalString(payload, 'contract_version', path);
       requireString(payload, 'title', path);
       requireObject(payload, 'params', path);
       const inputs = requireArray(payload, 'inputs', path);
       inputs.forEach((input, i) => {
         const p = `${path}.inputs[${i}]`;
         if (!isObj(input)) fail('INVALID_PAYLOAD', `${p}: cần object`);
-        requireString(input, 'name', p);
+        // name/file_id: có một trong hai — hub gửi file_id, doc 07 v2 dùng name.
+        if (input.name === undefined && input.file_id === undefined) {
+          fail('INVALID_PAYLOAD', `${p}: cần "name" hoặc "file_id"`);
+        }
+        if (input.name !== undefined) requireString(input, 'name', p);
+        if (input.file_id !== undefined) requireString(input, 'file_id', p);
         requireString(input, 'url', p);
         requireNonNegativeNumber(input, 'bytes', p);
         requireString(input, 'sha256', p);
@@ -186,8 +194,8 @@ function validateHubToNestPayload(type: string, payload: Obj): void {
     }
     case 'task_assign': {
       requireString(payload, 'task_id', path);
-      const urls = requireObject(payload, 'upload_urls', path);
-      requireString(urls, 'result', `${path}.upload_urls`);
+      requireString(payload, 'output_file_id', path);
+      requireString(payload, 'output_upload_url', path);
       requireNonNegativeNumber(payload, 'exec_deadline_ms', path);
       break;
     }
@@ -264,10 +272,8 @@ function validateNestToHubPayload(type: string, payload: Obj): void {
     }
     case 'result_ready': {
       requireString(payload, 'task_id', path);
-      const output = requireObject(payload, 'output', path);
-      requireString(output, 'url', `${path}.output`);
-      requireNonNegativeNumber(output, 'bytes', `${path}.output`);
-      requireString(output, 'sha256', `${path}.output`);
+      requireString(payload, 'output_file_id', path);
+      requireString(payload, 'declared_sha256', path);
       requireObject(payload, 'metrics', path);
       const selfCheck = requireObject(payload, 'self_check', path);
       requireBoolean(selfCheck, 'passed', `${path}.self_check`);

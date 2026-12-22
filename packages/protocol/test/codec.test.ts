@@ -108,7 +108,8 @@ describe('decode hub → nest', () => {
     }),
     env('task_assign', {
       task_id: 't_01H',
-      upload_urls: { result: 'https://files.flock.example/t_01H/upload/n_ab12?sig=abc' },
+      output_file_id: 'f_out01H',
+      output_upload_url: 'https://files.flock.example/t_01H/upload/n_ab12?sig=abc',
       exec_deadline_ms: 120_000,
     }),
     env('task_cancel', { task_id: 't_01H', reason: 'client_cancelled' }),
@@ -171,11 +172,8 @@ describe('decode nest → hub', () => {
     env('bid', bid),
     env('result_ready', {
       task_id: 't_01H',
-      output: {
-        url: 'https://files.flock.example/t_01H/r_ab12/out.png',
-        bytes: 314_572,
-        sha256: '3b1f'.repeat(16),
-      },
+      output_file_id: 'f_out01H',
+      declared_sha256: '3b1f'.repeat(16),
       metrics: { exec_ms: 4100, model_used: 'isnet', used_gpu: true },
       self_check: { passed: true, details: 'output dims match input' },
     }),

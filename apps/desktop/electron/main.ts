@@ -5,9 +5,11 @@ import path from 'node:path';
 import {
   NestClient,
   createMockProvider,
+  provisionNest,
   type CapabilityProvider,
   type ClientSnapshot,
   type LogEntry,
+  type ProvisionResult,
 } from '@nesty/nest-client';
 import type { HardwareManifest } from '@nesty/protocol';
 import { PROVIDER_CATALOG } from '../shared/catalog.js';
@@ -47,27 +49,32 @@ function workDir(): string {
   return dir;
 }
 
-function encryptToken(token: string): string {
-  if (safeStorage.isEncryptionAvailable()) {
-    return `safe:${safeStorage.encryptString(token).toString('base64')}`;
+let memoryToken: string | null = null;
+
+/**
+ * Mã hoá token qua safeStorage. FAIL-CLOSED (#44, điều kiện bảo mật Max):
+ * máy không có keychain/secret service → trả null, KHÔNG persist token —
+ * token chỉ giữ trong bộ nhớ, người dùng đăng nhập lại sau khi restart.
+ */
+function encryptToken(token: string): string | null {
+  if (!safeStorage.isEncryptionAvailable()) {
+    memoryToken = token;
+    return null;
   }
-  // Máy không có keychain/secret service: vẫn lưu nhưng chỉ che Base64, không mã hoá.
-  return `b64:${Buffer.from(token, 'utf8').toString('base64')}`;
+  return `safe:${safeStorage.encryptString(token).toString('base64')}`;
 }
 
 function decryptToken(enc: string | null): string | undefined {
-  if (!enc) return undefined;
+  if (!enc) return memoryToken ?? undefined;
   try {
     if (enc.startsWith('safe:') && safeStorage.isEncryptionAvailable()) {
       return safeStorage.decryptString(Buffer.from(enc.slice(5), 'base64'));
     }
-    if (enc.startsWith('b64:')) {
-      return Buffer.from(enc.slice(4), 'base64').toString('utf8');
-    }
+    // 'b64:' là fallback plaintext đã bị bỏ — coi như chưa có token (fail-closed).
   } catch {
     // keychain đổi / dữ liệu hỏng → coi như chưa có token
   }
-  return undefined;
+  return memoryToken ?? undefined;
 }
 
 function loadConfig(): void {
@@ -98,6 +105,10 @@ function publicConfig(): PublicConfig {
     enabledProviders: [...config.enabledProviders],
     hasToken: Boolean(decryptToken(config.tokenEnc)),
   };
+}
+
+function noticeOf(): string | null {
+  return notice;
 }
 
 function buildState(): DesktopState {
@@ -201,16 +212,43 @@ function registerIpc(): void {
       throw new Error('Chọn ít nhất một capability để expose');
     }
 
+    const encrypted = encryptToken(token);
     config = {
       hubUrl,
       name,
       slots: Math.min(8, Math.max(1, Math.round(request.slots) || 1)),
       enabledProviders,
-      tokenEnc: encryptToken(token),
+      tokenEnc: encrypted,
     };
     saveConfig();
+    notice = encrypted
+      ? null
+      : 'Máy không có keychain/secret service — Nest Token chỉ giữ trong bộ nhớ, bạn cần đăng nhập lại sau khi khởi động lại ứng dụng.';
     await startClient(token);
   });
+
+  /**
+   * Provision nest từ API key (onboarding — UI do Leo làm ở renderer):
+   * API key fk_ (scope nest:provision) → POST /nest/register → device token fkn_.
+   * Device token KHÔNG log; renderer chỉ nhận qua return value này.
+   */
+  ipcMain.handle(
+    'nesty:provision',
+    async (_event, request: { apiKey: string; name: string }): Promise<ProvisionResult> => {
+      const apiKey = request.apiKey.trim();
+      const name = request.name.trim();
+      if (!/^fk_/i.test(apiKey)) throw new Error('API key phải bắt đầu bằng fk_');
+      if (!name) throw new Error('Tên Nest không được để trống');
+      const hubHttp = config.hubUrl.replace(/^ws/i, 'http');
+      return provisionNest({
+        hubHttpUrl: new URL('/', hubHttp).toString(),
+        apiKey,
+        name,
+        hardware: detectHardware(name, config.slots),
+        providers: buildProviders(config.enabledProviders),
+      });
+    },
+  );
 
   ipcMain.handle('nesty:disconnect', async () => {
     const current = client;
