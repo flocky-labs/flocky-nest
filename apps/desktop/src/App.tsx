@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ClientSnapshot, ConnectionState } from '@nesty/nest-client';
-import { getBridge } from './bridge.js';
+import { getBridge, isDesktop } from './bridge.js';
 import { ActivityFeed } from './components/ActivityFeed.js';
 import { CapabilityLedger } from './components/CapabilityLedger.js';
 import { ConnectForm } from './components/ConnectForm.js';
+import { CreditsCard } from './components/CreditsCard.js';
 import { NestBowls } from './components/NestBowls.js';
+import { Onboarding } from './components/Onboarding.js';
 import { RecentTasks } from './components/RecentTasks.js';
 import { StatusStamp } from './components/StatusStamp.js';
 import { timeAgo } from './format.js';
@@ -123,6 +125,8 @@ export function App() {
   const [busyDisconnect, setBusyDisconnect] = useState(false);
   const [pendingProvider, setPendingProvider] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  /** Người dùng chọn nhập token fkn_ thủ công thay vì onboarding API key. */
+  const [advanced, setAdvanced] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -257,8 +261,26 @@ export function App() {
                   pendingId={pendingProvider}
                   onToggle={(id, enabled) => void handleToggle(id, enabled)}
                 />
+                <CreditsCard credits={state.credits} now={now} />
                 <RecentTasks tasks={snapshot.recentTasks} now={now} />
               </>
+            ) : !config.hasToken && isDesktop() && !advanced ? (
+              <Onboarding
+                config={config}
+                busy={busyConnect}
+                onProvisioned={async (provision, request) => {
+                  // Bước 3: connect luôn bằng device token fkn_ vừa nhận —
+                  // token không đụng vào input, không log.
+                  await handleConnect({
+                    hubUrl: request.hubUrl,
+                    name: request.name,
+                    slots: config.slots,
+                    enabledProviders: config.enabledProviders,
+                    token: provision.device_token,
+                  });
+                }}
+                onAdvanced={() => setAdvanced(true)}
+              />
             ) : (
               <ConnectForm
                 config={config}

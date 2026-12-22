@@ -1,5 +1,5 @@
 import type { TaskSnapshot } from '@nesty/nest-client';
-import { OUTCOME_LABEL, shortId, timeAgo } from '../format.js';
+import { OUTCOME_LABEL, PHASE_LABEL, shortId, timeAgo } from '../format.js';
 
 const DOT: Record<string, string> = {
   accepted: 'bg-moss',
@@ -17,9 +17,10 @@ function describe(task: TaskSnapshot): { label: string; tone: string } {
     };
   }
   if (task.phase === 'aborted') {
-    return { label: 'đã dừng', tone: 'bg-clay' };
+    return { label: PHASE_LABEL.aborted, tone: 'bg-clay' };
   }
-  return { label: 'đang chạy', tone: 'bg-amber' };
+  // Phase đang chạy — hiển thị đúng từng bước của state machine (doc 07 §6).
+  return { label: PHASE_LABEL[task.phase] ?? 'đang chạy', tone: 'bg-amber' };
 }
 
 export function RecentTasks({ tasks, now }: { tasks: TaskSnapshot[]; now: number }) {

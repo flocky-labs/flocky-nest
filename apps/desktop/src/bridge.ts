@@ -130,6 +130,7 @@ function createDemoState(): DesktopState {
     },
     snapshot,
     logs,
+    credits: { tasksAccepted: 1, creditsEarned: 10, updatedAt: now - 52_000 },
     availableProviders: PROVIDER_CATALOG,
     notice: 'Đang xem bản mô phỏng giao diện — chạy trong Electron để kết nối hub thật.',
   };
