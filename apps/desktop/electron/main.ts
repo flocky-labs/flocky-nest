@@ -40,8 +40,8 @@ let snapshot: ClientSnapshot | null = null;
 let logs: LogEntry[] = [];
 let notice: string | null = null;
 let credits: CreditsSummary = { tasksAccepted: 0, creditsEarned: 0, updatedAt: null };
-/** TaskSettledPayload sau merge rest-input (#46) có thêm reward_credits optional. */
-type TaskSnapshotWithReward = TaskSnapshot & { reward_credits?: number };
+/** N2 (#53): task_id đã đếm trong phiên — chặn emit trùng (transition + task_sync). */
+const countedTaskIds = new Set<string>();
 let tray: Tray | null = null;
 let quitting = false;
 
@@ -170,6 +170,7 @@ async function startClient(token: string): Promise<void> {
   notice = null;
   // Credits earned tính theo phiên kết nối (#47) — reset khi vào lại.
   credits = { tasksAccepted: 0, creditsEarned: 0, updatedAt: null };
+  countedTaskIds.clear();
 
   const slots = Math.max(1, Math.round(config.slots));
   const providers = buildProviders(config.enabledProviders);
@@ -196,11 +197,17 @@ async function startClient(token: string): Promise<void> {
     pushState();
   });
   next.on('task', (task: TaskSnapshot) => {
-    // #47 + follow-up (j201): reward_credits là field optional của
-    // TaskSettledPayload — merge từ feat/mvp-p4-rest-input (#46). Trước
-    // merge field vắng → fallback đếm accepted, creditsEarned giữ 0.
-    if (task.phase === 'settled' && task.outcome === 'accepted') {
-      const reward = (task as TaskSnapshotWithReward).reward_credits;
+    // N2 (#53): hub emit settled trùng (transition + task_sync) — chỉ đếm
+    // task_id lần đầu gặp, nếu không credits bị nhân đôi.
+    // N1 (#53): rewardCredits giờ đi trong TaskSnapshot (nest-client forward
+    // nguyên payload settled) — creditsEarned là số credits thật.
+    if (
+      task.phase === 'settled' &&
+      task.outcome === 'accepted' &&
+      !countedTaskIds.has(task.taskId)
+    ) {
+      countedTaskIds.add(task.taskId);
+      const reward = task.rewardCredits;
       credits = {
         tasksAccepted: credits.tasksAccepted + 1,
         creditsEarned: credits.creditsEarned + (typeof reward === 'number' ? reward : 0),
@@ -248,10 +255,13 @@ function registerIpc(): void {
       tokenEnc: encrypted,
     };
     saveConfig();
+    await startClient(token);
+    // N3 (#53): đặt notice SAU await — startClient() reset notice=null lúc
+    // mở đầu, đặt trước await thì cảnh báo fail-closed bị xoá ngay lập tức.
     notice = encrypted
       ? null
       : 'Máy không có keychain/secret service — Nest Token chỉ giữ trong bộ nhớ, bạn cần đăng nhập lại sau khi khởi động lại ứng dụng.';
-    await startClient(token);
+    pushState();
   });
 
   /**

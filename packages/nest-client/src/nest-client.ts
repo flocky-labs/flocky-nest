@@ -58,6 +58,8 @@ export interface TaskSnapshot {
   capabilityId?: string;
   outcome?: SettleOutcome;
   error?: string;
+  /** Reward thật hub gửi kèm task_settled (#46/j201) —CreditsCard (#47). */
+  rewardCredits?: number;
   updatedAt: number;
 }
 
@@ -134,6 +136,7 @@ interface TaskRecord {
   updatedAt: number;
   finalized: boolean;
   outcome?: SettleOutcome;
+  rewardCredits?: number;
   error?: string;
   controller: AbortController;
   bidExpiry?: ReturnType<typeof setTimeout>;
@@ -466,7 +469,9 @@ export class NestClient {
         break;
       }
       case 'task_settled': {
-        this.#onSettled(message.payload.task_id, message.payload.outcome);
+        // N1 (#53): forward cả reward_credits — trước đây rớt ở đây nên
+        // CreditsCard không bao giờ > 0 dù protocol đã parse (hub-flat:177).
+        this.#onSettled(message.payload.task_id, message.payload.outcome, message.payload.reward_credits);
         break;
       }
       case 'task_sync': {
@@ -789,7 +794,7 @@ export class NestClient {
     this.#finalize(record, 'aborted', `cancelled: ${reason}`);
   }
 
-  #onSettled(taskId: string, outcome: SettleOutcome): void {
+  #onSettled(taskId: string, outcome: SettleOutcome, rewardCredits?: number): void {
     const record = this.#activeJobs.get(taskId);
     if (!record) {
       this.#log('info', 'settled_unknown', `task_settled cho task không hoạt động: ${taskId}`, {
@@ -805,8 +810,13 @@ export class NestClient {
       return;
     }
     record.outcome = outcome;
+    if (typeof rewardCredits === 'number') record.rewardCredits = rewardCredits;
     this.#transition(record, 'settled');
-    this.#log('info', 'task_settled', `${taskId}: ${outcome}`, { task_id: taskId, outcome });
+    this.#log('info', 'task_settled', `${taskId}: ${outcome}`, {
+      task_id: taskId,
+      outcome,
+      ...(typeof rewardCredits === 'number' ? { reward_credits: rewardCredits } : {}),
+    });
     this.#finalize(record, 'settled');
   }
 
@@ -881,6 +891,7 @@ export class NestClient {
       title: record.title,
       capabilityId: record.capabilityId,
       outcome: record.outcome,
+      rewardCredits: record.rewardCredits,
       error: record.error,
       updatedAt: record.updatedAt,
     };

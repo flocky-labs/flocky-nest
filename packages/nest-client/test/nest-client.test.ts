@@ -251,12 +251,15 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     // Chưa settled thì input vẫn còn trong thư mục task
     expect(existsSync(path.join(tmpDir, 't_001'))).toBe(true);
 
-    hub.broadcast('task_settled', { task_id: 't_001', outcome: 'accepted' });
+    // #53/N1: reward_credits phải đi tới TaskSnapshot (trước đây bị rớt ở
+    // case 'task_settled' → CreditsCard không bao giờ > 0).
+    hub.broadcast('task_settled', { task_id: 't_001', outcome: 'accepted', reward_credits: 10 });
     await waitUntil(() => snap().recentTasks[0]?.phase === 'settled' && snap().activeSlots === 0);
     expect(snap().recentTasks[0]).toMatchObject({
       taskId: 't_001',
       phase: 'settled',
       outcome: 'accepted',
+      rewardCredits: 10,
     });
     await waitUntil(() => !existsSync(path.join(tmpDir, 't_001')), 2000, 'dọn thư mục task');
   });
