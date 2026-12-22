@@ -48,7 +48,10 @@ function printLog(entry: LogEntry): void {
 function createProviders(ids: string[]): CapabilityProvider[] {
   return ids.map((id) => {
     if (id === 'mock.echo') return createMockProvider();
-    throw new Error(`Provider "${id}" chưa có trong Nesty (hiện hỗ trợ: mock.echo)`);
+    // Mock driver cho capability THẬT trong catalog hub (bg_remove 10/10) —
+    // chỉ để dev/E2E #44: chạy trọn vòng đời credit khi chưa có runner thật (P4).
+    if (id === 'mock.bg_remove') return createMockProvider({ capabilityId: 'bg_remove' });
+    throw new Error(`Provider "${id}" chưa có trong Nesty (hiện hỗ trợ: mock.echo, mock.bg_remove)`);
   });
 }
 
@@ -89,6 +92,9 @@ async function provision(argv: string[]): Promise<number> {
 }
 
 async function run(argv: string[]): Promise<number> {
+  const verb = argv.find((arg) => !arg.startsWith('-'));
+  if (verb === 'provision') return provision(argv.filter((arg) => arg !== 'provision'));
+
   const { values } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -119,7 +125,6 @@ async function run(argv: string[]): Promise<number> {
     return 0;
   }
   const command = argv.find((arg) => !arg.startsWith('-'));
-  if (command === 'provision') return provision(argv.filter((a) => a !== 'provision'));
   if (command !== 'run') {
     console.error(`Lệnh không hỗ trợ: "${command ?? ''}". Xem "nesty --help".`);
     return 2;

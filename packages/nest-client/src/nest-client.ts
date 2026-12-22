@@ -628,6 +628,14 @@ export class NestClient {
   }
 
   async #runTask(record: TaskRecord, assign: TaskAssignPayload): Promise<void> {
+    // exec_deadline_ms: doc 07 v2 nói duration, nhưng flocky-hub gửi epoch ms
+    // (task.timeout_at_ms, #44 phát hiện ở E2E). Phân biệt theo độ lớn: giá trị
+    // > 1e12 là epoch tuyệt đối, ngược lại là duration tính từ bây giờ.
+    const rawDeadline = assign.exec_deadline_ms;
+    const nowMs = this.#now();
+    const isEpoch = rawDeadline > 1e12;
+    const deadlineAt = isEpoch ? rawDeadline : nowMs + rawDeadline;
+    const delayMs = Math.min(Math.max(0, deadlineAt - nowMs), 2 ** 31 - 1);
     record.deadlineTimer = setTimeout(() => {
       if (!record.finalized) {
         this.#log('warn', 'exec_deadline_exceeded', `quá exec_deadline cho ${record.taskId}`, {
@@ -635,7 +643,7 @@ export class NestClient {
         });
         record.controller.abort(new DOMException('exec_deadline_exceeded', 'AbortError'));
       }
-    }, Math.max(0, assign.exec_deadline_ms));
+    }, delayMs);
 
     try {
       const inputs = await this.#downloadInputs(record);
@@ -651,7 +659,7 @@ export class NestClient {
         inputs,
         workDir: record.dir,
         signal: record.controller.signal,
-        deadlineAt: startedAt + assign.exec_deadline_ms,
+        deadlineAt: deadlineAt,
       });
       if (record.finalized) return;
       if (record.controller.signal.aborted) throw new Error('exec_deadline_exceeded');

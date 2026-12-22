@@ -68,6 +68,8 @@ function fakeHubFetch(): {
       return respond(200, { offers });
     }
     if (url.includes('/bid')) {
+      // Hub thật: offer được assign thì rời khỏi /available (nếu bid thắng).
+      if (bidStatus === 200) offers = [];
       return respond(bidStatus, bidBody);
     }
     if (url.includes('/result')) {
