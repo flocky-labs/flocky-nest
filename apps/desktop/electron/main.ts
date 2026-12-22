@@ -179,6 +179,8 @@ async function startClient(token: string): Promise<void> {
     providers,
     workDir: workDir(),
     maxConcurrentTasks: slots,
+    // Wire thật của flocky-hub (D1 #44) — mặc định 'envelope' chỉ dùng cho mock hub.
+    wireFormat: 'hub-flat',
   });
   client = next;
 
