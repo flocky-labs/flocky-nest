@@ -2,14 +2,17 @@
   "name": "@nesty/desktop",
   "version": "0.1.0",
   "private": true,
-  "description": "Nesty desktop — cửa sổ điều khiển Nest chạy trên máy client (Electron + React + TypeScript + Tailwind).",
+  "description": "Flocky Nest desktop — cửa sổ điều khiển Nest chạy trên máy client (Electron + React + TypeScript + Tailwind).",
   "type": "module",
   "main": "dist-electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "npm run typecheck && vite build && node scripts/build-electron.mjs",
-    "start": "electron ."
+    "start": "electron .",
+    "dist:linux": "npm run build && node scripts/prepare-pack.mjs linux && electron-builder --linux AppImage deb --publish never",
+    "dist:win": "npm run build && node scripts/prepare-pack.mjs win && electron-builder --win nsis --publish never",
+    "dist": "npm run dist:linux && npm run dist:win"
   },
   "dependencies": {
     "@fontsource-variable/newsreader": "^5.3.1",
@@ -17,16 +20,95 @@
     "@nesty/nest-client": "*",
     "@nesty/protocol": "*",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "@nesty/bg-remove": "*"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "electron": "^45.8.2",
+    "electron": "45.8.2",
     "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.4.4"
+    "vite": "^8.4.4",
+    "electron-builder": "26.18.0"
+  },
+  "author": {
+    "name": "Flocky Labs",
+    "email": "dev@flocky.local"
+  },
+  "homepage": "https://github.com/flocky-labs/flocky-nest",
+  "build": {
+    "appId": "app.flocky.nest",
+    "productName": "Flocky Nest",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist-electron/**/*",
+      "dist/renderer/**/*",
+      "package.json",
+      "node_modules/@nesty/bg-remove/**/*",
+      "node_modules/@nesty/nest-client/**/*",
+      "node_modules/@nesty/protocol/**/*",
+      "node_modules/onnxruntime-node/**/*",
+      "node_modules/onnxruntime-common/**/*",
+      "node_modules/pngjs/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "models/u2netp.onnx",
+        "to": "models/u2netp.onnx"
+      }
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "**/node_modules/onnxruntime-node/**",
+      "**/node_modules/onnxruntime-common/**",
+      "**/node_modules/@nesty/bg-remove/**"
+    ],
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Utility",
+      "artifactName": "Flocky-Nest-${version}-linux-${arch}.${ext}",
+      "executableName": "flocky-nest"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Flocky-Nest-${version}-win-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "flocky-labs",
+      "repo": "flocky-nest"
+    },
+    "npmRebuild": false,
+    "beforePack": "scripts/before-pack.cjs",
+    "electronVersion": "45.8.2"
   }
 }

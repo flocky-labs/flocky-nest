@@ -150,7 +150,11 @@ function buildProviders(enabledIds: string[]): CapabilityProvider[] {
     // #54 (D4): modelPath tường minh — defaultModelPath trong @nesty/bg-remove dùng
     // new URL(rel, import.meta.url) vỡ khi bundle CJS (esbuild shim ERR_INVALID_URL).
     providers.push(
-      createBgRemoveProvider({ modelPath: path.join(__dirname, '..', 'models', 'u2netp.onnx') }),
+      createBgRemoveProvider({
+        modelPath: app.isPackaged
+          ? path.join(process.resourcesPath, 'models', 'u2netp.onnx')
+          : path.join(__dirname, '..', 'models', 'u2netp.onnx'),
+      }),
     );
   }
   return providers;
