@@ -41,6 +41,7 @@
   },
   "homepage": "https://github.com/flocky-labs/flocky-nest",
   "build": {
+    "extends": "file:scripts/mac-sign.cjs",
     "appId": "app.flocky.nest",
     "productName": "Flocky Nest",
     "directories": {
@@ -109,8 +110,7 @@
         }
       ],
       "category": "public.app-category.utilities",
-      "artifactName": "Flocky-Nest-${version}-mac-${arch}.${ext}",
-      "identity": null
+      "artifactName": "Flocky-Nest-${version}-mac-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag để upload DMG (để trống = chỉ sinh artifact, không đụng release)'
+        description: 'Release tag to upload the DMG to (leave empty = artifact only, no release touched)'
         required: false
         default: ''
 
@@ -22,8 +22,6 @@ jobs:
   dmg:
     runs-on: macos-latest
     timeout-minutes: 60
-    env:
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - name: Validate release tag (semver ^v\d+\.\d+\.\d+$)
         id: release_tag
@@ -37,7 +35,7 @@ jobs:
           if [ "$EVENT_NAME" = "push" ]; then
             TAG="$PUSH_TAG"
             if [ -n "$TAG" ] && [[ ! "$TAG" =~ $SEMVER ]]; then
-              echo "::warning::Non-semver tag '$TAG' — artifact-only, không upload release"
+              echo "::warning::Non-semver tag '$TAG' — artifact-only, no release upload"
               TAG=""
             fi
           else
@@ -82,10 +80,25 @@ jobs:
       - name: Build workspace packages
         run: npm run build
 
-      - name: Build unsigned DMG (arm64)
+      # Signs and notarizes with Developer ID when all required secrets are configured;
+      # otherwise builds unsigned (existing anonymous releases stay green).
+      - name: Build DMG (arm64)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run dist:mac -w @nesty/desktop
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          CSC_NAME: ${{ secrets.CSC_NAME }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER || secrets.APPLE_API_KEY_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ (secrets.CSC_LINK != '' || secrets.CSC_NAME != '') && 'true' || 'false' }}
+          FLOCKY_MAC_REQUIRE_NOTARIZE: ${{ (secrets.CSC_LINK != '' || secrets.CSC_NAME != '') && '1' || '0' }}
+        run: |
+          node apps/desktop/scripts/mac-sign-env.cjs --check-ci
+          npm run dist:mac -w @nesty/desktop
 
       - name: Verify DMG artifact
         run: |
