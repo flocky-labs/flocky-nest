@@ -1,0 +1,111 @@
+name: release-macos
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag để upload DMG (để trống = chỉ sinh artifact, không đụng release)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-macos-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  dmg:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - name: Validate release tag (semver ^v\d+\.\d+\.\d+$)
+        id: release_tag
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          INPUT_TAG: ${{ inputs.tag || '' }}
+        run: |
+          SEMVER='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          if [ "$EVENT_NAME" = "push" ]; then
+            TAG="$PUSH_TAG"
+            if [ -n "$TAG" ] && [[ ! "$TAG" =~ $SEMVER ]]; then
+              echo "::warning::Non-semver tag '$TAG' — artifact-only, không upload release"
+              TAG=""
+            fi
+          else
+            TAG="$INPUT_TAG"
+            if [ -n "$TAG" ] && [[ ! "$TAG" =~ $SEMVER ]]; then
+              echo "::error::Invalid inputs.tag '$TAG' (expected ^v[0-9]+\.[0-9]+\.[0-9]+$)"
+              exit 1
+            fi
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ -n "$TAG" ]; then
+            echo "checkout_ref=refs/tags/$TAG" >> "$GITHUB_OUTPUT"
+          else
+            echo "checkout_ref=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release_tag.outputs.checkout_ref || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Cache Electron / electron-builder
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            ~/.cache/electron
+            ~/.cache/electron-builder
+          key: ${{ runner.os }}-electron-${{ hashFiles('**/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-electron-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build workspace packages
+        run: npm run build
+
+      - name: Build unsigned DMG (arm64)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run dist:mac -w @nesty/desktop
+
+      - name: Verify DMG artifact
+        run: |
+          ls -lh apps/desktop/release/*.dmg
+          hdiutil imageinfo apps/desktop/release/*.dmg | head -20
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flocky-nest-dmg
+          path: apps/desktop/release/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload DMG to GitHub Release
+        if: steps.release_tag.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.release_tag.outputs.tag }}
+        run: |
+          gh release view "$RELEASE_TAG" >/dev/null 2>&1 || \
+            gh release create "$RELEASE_TAG" --title "$RELEASE_TAG" --generate-notes
+          gh release upload "$RELEASE_TAG" apps/desktop/release/*.dmg --clobber
