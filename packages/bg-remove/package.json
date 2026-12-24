@@ -2,7 +2,7 @@
   "name": "@nesty/bg-remove",
   "version": "0.1.0",
   "private": true,
-  "description": "Provider bg_remove thật cho Nesty — u2netp qua @onnxruntime-node, inference trong worker_threads.",
+  "description": "The real bg_remove provider for Nesty — u2netp via @onnxruntime-node, inference in worker_threads.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "dist/index.js",

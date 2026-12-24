@@ -2,7 +2,7 @@
   "name": "@nesty/nest-client",
   "version": "0.1.0",
   "private": true,
-  "description": "Nest client runtime: kết nối WSS outbound tới flocky-hub, vòng đời hello/welcome/ping, nhận offer → bid → thực thi → result_ready (doc 07).",
+  "description": "Nest client runtime: outbound WSS connection to flocky-hub, hello/welcome/ping lifecycle, offer → bid → execute → result_ready (doc 07).",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

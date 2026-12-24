@@ -80,7 +80,7 @@ export async function provisionNest(request: ProvisionRequest): Promise<Provisio
   const nestId = body['nest_id'];
   const deviceToken = body['device_token'];
   if (typeof nestId !== 'string' || typeof deviceToken !== 'string') {
-    throw new Error('nest_register_failed: response thiếu nest_id/device_token');
+    throw new Error('nest_register_failed: response missing nest_id/device_token');
   }
   return { nest_id: nestId, device_token: deviceToken };
 }
@@ -305,7 +305,7 @@ export class RestNestClient {
         self_check: { pass: selfCheck.passed, ...(selfCheck.details ? { details: selfCheck.details } : {}) },
       });
       if (status >= 400) throw new Error(`rest_result_failed: HTTP ${status}`);
-      this.#log('info', 'rest_result_ready', `đã nộp kết quả ${assign.task_id}`, {
+      this.#log('info', 'rest_result_ready', `submitted result ${assign.task_id}`, {
         task_id: assign.task_id,
         sha256: digest,
         input_count: inputs.length,
@@ -337,10 +337,10 @@ export class RestNestClient {
       }
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (!sha256Matches(bytes, ref.sha256)) {
-        throw new Error(`INPUT_CORRUPT: sha256 không khớp (${label})`);
+        throw new Error(`INPUT_CORRUPT: sha256 mismatch (${label})`);
       }
       if (ref.bytes > 0 && bytes.byteLength !== ref.bytes) {
-        throw new Error(`INPUT_CORRUPT: bytes không khớp (${label})`);
+        throw new Error(`INPUT_CORRUPT: byte count mismatch (${label})`);
       }
       const safeName = path.basename(label).replace(/[^A-Za-z0-9._-]/g, '_') || 'input';
       const filePath = path.join(dir, `${index}-${safeName}`);

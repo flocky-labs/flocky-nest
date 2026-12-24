@@ -9,7 +9,7 @@ import { App } from './App.js';
 import './index.css';
 
 const root = document.getElementById('root');
-if (!root) throw new Error('Không tìm thấy #root');
+if (!root) throw new Error('#root not found');
 
 createRoot(root).render(
   <StrictMode>

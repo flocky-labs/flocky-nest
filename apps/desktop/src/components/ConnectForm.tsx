@@ -44,17 +44,17 @@ export function ConnectForm({ config, providers, busy, onSubmit }: Props) {
   return (
     <section aria-labelledby="connect-heading">
       <h2 id="connect-heading" className="font-display text-2xl">
-        Kết nối tới flocky-hub
+        Connect to flocky-hub
       </h2>
       <p className="mt-2 max-w-[58ch] text-sm leading-relaxed text-ink-soft">
-        Nesty mở một kết nối WSS outbound từ máy này tới hub, không cần mở cổng hay IP công khai.
-        Token và cấu hình được giữ trên máy.
+        Nesty opens an outbound WSS connection from this machine to the hub — no open ports or
+        public IP required. The token and configuration stay on the machine.
       </p>
 
       <form onSubmit={handleSubmit} className="mt-7 grid gap-x-8 gap-y-6 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <label htmlFor="hubUrl" className={labelClass}>
-            Địa chỉ WSS của hub
+            Hub WSS address
           </label>
           <input
             id="hubUrl"
@@ -72,7 +72,7 @@ export function ConnectForm({ config, providers, busy, onSubmit }: Props) {
 
         <div>
           <label htmlFor="nestName" className={labelClass}>
-            Tên Nest
+            Nest name
           </label>
           <input
             id="nestName"
@@ -88,7 +88,7 @@ export function ConnectForm({ config, providers, busy, onSubmit }: Props) {
 
         <div>
           <label htmlFor="slots" className={labelClass}>
-            Số ngăn thực thi song song
+            Parallel execution slots
           </label>
           <input
             id="slots"
@@ -105,7 +105,7 @@ export function ConnectForm({ config, providers, busy, onSubmit }: Props) {
 
         <div className="sm:col-span-2">
           <label htmlFor="token" className={labelClass}>
-            Nest Token
+            Nest token
           </label>
           <input
             id="token"
@@ -114,20 +114,20 @@ export function ConnectForm({ config, providers, busy, onSubmit }: Props) {
             autoComplete="off"
             spellCheck={false}
             required={!config.hasToken}
-            placeholder={config.hasToken ? 'Đã lưu an toàn — bỏ trống để dùng lại token cũ' : 'fkn_…'}
+            placeholder={config.hasToken ? 'Stored securely — leave empty to reuse the saved token' : 'fkn_…'}
             value={token}
             onChange={(event) => setToken(event.target.value)}
             className={inputClass}
           />
           <p className="mt-2 text-[13px] text-ink-soft">
             {config.hasToken
-              ? 'Token được mã hoá bằng keychain của hệ điều hành khi có thể.'
-              : 'Token fkn_… do hub cấp riêng cho Nest này.'}
+              ? 'The token is encrypted with the OS keychain when available.'
+              : 'A fkn_… token issued by the hub for this nest.'}
           </p>
         </div>
 
         <fieldset className="sm:col-span-2">
-          <legend className={labelClass}>Năng lực expose</legend>
+          <legend className={labelClass}>Capabilities to expose</legend>
           <div className="flex flex-wrap gap-2.5">
             {implemented.map((provider) => {
               const checked = enabled.includes(provider.id);
@@ -158,10 +158,10 @@ export function ConnectForm({ config, providers, busy, onSubmit }: Props) {
             disabled={busy || enabled.length === 0}
             className="rounded-full bg-ink px-7 py-3 text-[15px] font-semibold text-paper transition-colors hover:bg-moss disabled:cursor-progress disabled:opacity-60"
           >
-            {busy ? 'Đang kết nối…' : 'Kết nối tới hub'}
+            {busy ? 'Connecting…' : 'Connect to hub'}
           </button>
           {enabled.length === 0 ? (
-            <span className="text-sm text-clay">Chọn ít nhất một capability để expose.</span>
+            <span className="text-sm text-clay">Pick at least one capability to expose.</span>
           ) : null}
         </div>
       </form>

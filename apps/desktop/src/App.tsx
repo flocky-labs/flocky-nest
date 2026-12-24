@@ -47,10 +47,10 @@ function ConnectionFacts({ snapshot, now }: { snapshot: ClientSnapshot | null; n
     return (
       <div className="mt-8 flex flex-wrap gap-x-8 gap-y-1.5 border-y border-ink/15 py-3 text-sm text-ink-soft">
         <span>
-          <span className="font-medium text-ink">Hub</span> chưa kết nối
+          <span className="font-medium text-ink">Hub</span> not connected
         </span>
         <span>
-          <span className="font-medium text-ink">Chế độ</span> chờ cấu hình
+          <span className="font-medium text-ink">Mode</span> awaiting setup
         </span>
       </div>
     );
@@ -61,11 +61,11 @@ function ConnectionFacts({ snapshot, now }: { snapshot: ClientSnapshot | null; n
         <span className="font-medium text-ink">Hub</span> {snapshot.hubUrl}
       </span>
       <span>
-        <span className="font-medium text-ink">Pong cuối</span> {timeAgo(snapshot.lastPongAt, now)}
+        <span className="font-medium text-ink">Last pong</span> {timeAgo(snapshot.lastPongAt, now)}
       </span>
       <span>
-        <span className="font-medium text-ink">Ngăn</span> {snapshot.activeSlots}/
-        {snapshot.maxConcurrentTasks} đang chạy
+        <span className="font-medium text-ink">Slots</span> {snapshot.activeSlots}/
+        {snapshot.maxConcurrentTasks} running
       </span>
     </div>
   );
@@ -73,20 +73,20 @@ function ConnectionFacts({ snapshot, now }: { snapshot: ClientSnapshot | null; n
 
 const STEPS = [
   {
-    title: 'Hub gửi offer',
-    body: 'Nesty xem năng lực đang bật và ngăn còn trống, rồi gửi bid trong bid_deadline_ms (mặc định 3 giây). Bid chỉ là ước lượng, không tốn compute.',
+    title: 'Hub sends an offer',
+    body: 'Nesty looks at the enabled capabilities and the free slots, then sends a bid within bid_deadline_ms (3 seconds by default). A bid is only an estimate — it costs no compute.',
   },
   {
-    title: 'Trúng bid, tải tệp vào',
-    body: 'task_assign kèm URL tải do hub ký sẵn. Tệp được kiểm sha256 trước khi ghi vào thư mục riêng của task.',
+    title: 'Bid won, input downloaded',
+    body: 'task_assign comes with a presigned download URL. The file is verified against sha256 before it is written into the task folder.',
   },
   {
-    title: 'Chạy local và nộp kết quả',
-    body: 'Tool chạy trên máy này. Kết quả được PUT lên URL hub cấp, rồi Nesty gửi result_ready kèm sha256 và self_check.',
+    title: 'Run locally, submit the result',
+    body: 'The tool runs on this machine. The result is PUT to the URL the hub issued, then Nesty sends result_ready with sha256 and self_check.',
   },
   {
-    title: 'Chờ chốt rồi dọn dẹp',
-    body: 'task_settled báo kết quả được nhận hay không. Dù thế nào, tệp đầu vào cũng bị xoá khỏi máy ngay sau đó.',
+    title: 'Wait for settlement, then clean up',
+    body: 'task_settled reports whether the result was accepted. Either way, the input file is deleted from the machine right after.',
   },
 ];
 
@@ -94,7 +94,7 @@ function HowItWorks() {
   return (
     <section aria-labelledby="how-heading" className="mt-10">
       <h2 id="how-heading" className="font-display text-2xl">
-        Một việc đi qua Nest thế nào
+        How a job flows through the nest
       </h2>
       <ol className="mt-5 space-y-5">
         {STEPS.map((step, index) => (
@@ -191,7 +191,7 @@ export function App() {
     return (
       <main className="paper-field flex min-h-screen items-center justify-center px-6">
         <p role="alert" className="max-w-[46ch] rounded-2xl border border-clay/40 bg-clay/10 px-5 py-4 text-clay">
-          Không đọc được trạng thái Nesty: {fatal}
+          Could not read Nesty state: {fatal}
         </p>
       </main>
     );
@@ -200,7 +200,7 @@ export function App() {
   if (!state) {
     return (
       <main className="paper-field flex min-h-screen items-center justify-center px-6">
-        <p className="text-ink-soft">Đang mở Nesty…</p>
+        <p className="text-ink-soft">Opening Nesty…</p>
       </main>
     );
   }
@@ -220,14 +220,14 @@ export function App() {
               <span className="font-display text-[1.4rem] leading-none font-medium tracking-tight">
                 Nesty
               </span>
-              <span className="text-xs text-ink-soft">bản 0.1.0</span>
+              <span className="text-xs text-ink-soft">v0.1.0</span>
             </div>
             <h1 className="mt-5 font-display text-[clamp(2.7rem,6vw,4.8rem)] leading-[0.92] font-medium tracking-[-0.025em] break-words">
               {displayName}
             </h1>
             <p className="mt-4 max-w-[48ch] text-[15px] leading-relaxed text-ink-soft">
-              Nest trên máy này nhận việc từ flocky-hub, làm trong thư mục riêng và trả kết quả về
-              hub.
+              The nest on this machine takes work from flocky-hub, runs it in a folder of its own
+              and returns the result to the hub.
             </p>
           </div>
           <StatusStamp state={connection} sessionId={snapshot?.sessionId ?? null} />
@@ -301,10 +301,10 @@ export function App() {
                   disabled={busyDisconnect}
                   className="rounded-full border-2 border-ink/25 px-6 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-clay hover:text-clay disabled:cursor-progress disabled:opacity-60"
                 >
-                  {busyDisconnect ? 'Đang ngắt…' : 'Ngắt kết nối'}
+                  {busyDisconnect ? 'Disconnecting…' : 'Disconnect'}
                 </button>
                 <span className="text-[13px] text-ink-soft">
-                  Nesty gửi bye để hub rút offer còn treo.
+                  Nesty sends bye so the hub withdraws any offer still open.
                 </span>
               </div>
             ) : (
@@ -314,8 +314,8 @@ export function App() {
         </div>
 
         <footer className="mt-14 flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t border-ink/15 pt-5 text-[13px] text-ink-soft">
-          <p>Nesty 0.1.0 — theo Nest Protocol trong bộ tài liệu flocky-labs/flock (doc 04, 07, 09).</p>
-          <p>Tệp đầu vào chỉ nằm trên máy trong lúc task chạy.</p>
+          <p>Nesty 0.1.0 — implements the Nest Protocol from the flocky-labs/flock docs (doc 04, 07, 09).</p>
+          <p>Input files stay on this machine only while a task is running.</p>
         </footer>
       </div>
     </main>

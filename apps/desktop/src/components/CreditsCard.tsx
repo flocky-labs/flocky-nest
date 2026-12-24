@@ -22,19 +22,19 @@ export function CreditsCard({
           Credits earned
         </h2>
         <p className="text-sm text-ink-soft">
-          {credits.updatedAt ? `cập nhật ${timeAgo(credits.updatedAt, now)}` : 'chưa có task nào'}
+          {credits.updatedAt ? `updated ${timeAgo(credits.updatedAt, now)}` : 'no tasks yet'}
         </p>
       </div>
       <p className="mt-3 font-display text-[2.6rem] leading-none font-medium text-ink">
         {hasRealCredits ? credits.creditsEarned : credits.tasksAccepted}
         <span className="ml-2 align-middle font-body text-sm font-normal text-ink-soft">
-          {hasRealCredits ? 'credits' : 'task được nhận'}
+          {hasRealCredits ? 'credits' : 'tasks accepted'}
         </span>
       </p>
       <p className="mt-2 max-w-[56ch] text-sm leading-relaxed text-ink-soft">
         {hasRealCredits
-          ? 'Tổng reward hub gửi kèm trong thông báo task_settled của phiên này.'
-          : 'Mỗi task được hub nhận sẽ cộng vào đây. Số credits theo từng capability sẽ hiện chính xác khi hub gửi kèm reward trong thông báo task_settled.'}
+          ? 'Total reward the hub sent along with task_settled notices in this session.'
+          : 'Every task the hub accepts adds up here. Per-capability credit totals become exact once the hub includes rewards in task_settled notices.'}
       </p>
     </section>
   );

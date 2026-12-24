@@ -28,10 +28,10 @@ export function NestBowls({
     <section aria-labelledby="bowls-heading">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <h2 id="bowls-heading" className="font-display text-2xl">
-          Sân tổ
+          Nest bowls
         </h2>
         <p className="text-sm text-ink-soft">
-          {active.length} ngăn đang chạy, còn {freeCount} ngăn trống
+          {active.length} slots running, {freeCount} free
         </p>
       </div>
 
@@ -39,8 +39,8 @@ export function NestBowls({
         {slots.map((task, index) => {
           const busy = isBusy(task);
           const label = busy
-            ? `Ngăn ${index + 1}: ${task.capabilityId}, ${PHASE_LABEL[task.phase]}`
-            : `Ngăn ${index + 1}: trống`;
+            ? `Slot ${index + 1}: ${task.capabilityId}, ${PHASE_LABEL[task.phase]}`
+            : `Slot ${index + 1}: empty`;
           return (
             <figure key={index} className="flex flex-col items-center">
               <svg
@@ -80,7 +80,7 @@ export function NestBowls({
                     <span className="text-[13px] text-ink-soft">{PHASE_LABEL[task.phase]}</span>
                   </>
                 ) : (
-                  <span className="text-[13px] text-ink-soft">Ngăn trống</span>
+                  <span className="text-[13px] text-ink-soft">Empty slot</span>
                 )}
               </figcaption>
             </figure>
@@ -89,7 +89,8 @@ export function NestBowls({
       </div>
 
       <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-ink-soft">
-        Mỗi ngăn là một slot thực thi. Task chốt xong hoặc bị huỷ thì tệp đầu vào bị xoá khỏi máy.
+        Each bowl is one execution slot. When a task settles or is cancelled, its input file is
+        deleted from the machine.
       </p>
     </section>
   );

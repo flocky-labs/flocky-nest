@@ -29,7 +29,7 @@ function createDemoState(): DesktopState {
   const now = Date.now();
   const snapshot: ClientSnapshot = {
     hubUrl: 'ws://127.0.0.1:8080/nest/ws',
-    name: 'Nest-Triệu-Tứ-01',
+    name: 'Nest-Demo-01',
     state: 'online',
     sessionId: 'f3a9c2e1',
     maxConcurrentTasks: 3,
@@ -41,7 +41,7 @@ function createDemoState(): DesktopState {
       {
         taskId: 't_01HZY4M2',
         phase: 'executing',
-        title: 'Tóm tắt tệp mẫu',
+        title: 'Sample file summary',
         capabilityId: 'mock.echo',
         updatedAt: now - 1400,
       },
@@ -50,7 +50,7 @@ function createDemoState(): DesktopState {
       {
         taskId: 't_01HZW8K1',
         phase: 'settled',
-        title: 'Tóm tắt tệp mẫu',
+        title: 'Sample file summary',
         capabilityId: 'mock.echo',
         outcome: 'accepted',
         updatedAt: now - 52_000,
@@ -58,7 +58,7 @@ function createDemoState(): DesktopState {
       {
         taskId: 't_01HZV2P7',
         phase: 'settled',
-        title: 'Tóm tắt tệp mẫu',
+        title: 'Sample file summary',
         capabilityId: 'mock.echo',
         outcome: 'rejected',
         updatedAt: now - 118_000,
@@ -66,7 +66,7 @@ function createDemoState(): DesktopState {
       {
         taskId: 't_01HZT9R4',
         phase: 'aborted',
-        title: 'Tóm tắt tệp mẫu',
+        title: 'Sample file summary',
         capabilityId: 'mock.echo',
         error: 'cancelled: client_cancelled',
         updatedAt: now - 201_000,
@@ -80,13 +80,13 @@ function createDemoState(): DesktopState {
       at: now - 240_000,
       level: 'info',
       event: 'connected',
-      message: 'đã kết nối hub — session f3a9c2e1',
+      message: 'connected to hub — session f3a9c2e1',
     },
     {
       at: now - 201_000,
       level: 'info',
       event: 'task_cancelled',
-      message: 'hub huỷ t_01HZT9R4: client_cancelled',
+      message: 'hub cancelled t_01HZT9R4: client_cancelled',
     },
     {
       at: now - 118_000,
@@ -104,19 +104,19 @@ function createDemoState(): DesktopState {
       at: now - 9000,
       level: 'info',
       event: 'bid_sent',
-      message: 'đã bid t_01HZY4M2 (mock.echo)',
+      message: 'bid t_01HZY4M2 (mock.echo)',
     },
     {
       at: now - 7600,
       level: 'info',
       event: 'task_assigned',
-      message: 'được giao t_01HZY4M2',
+      message: 'assigned t_01HZY4M2',
     },
     {
       at: now - 1400,
       level: 'info',
       event: 'result_ready',
-      message: 'đã nộp kết quả t_01HZY4M2 — 412 bytes',
+      message: 'submitted result t_01HZY4M2 — 412 bytes',
     },
   ];
 
@@ -132,7 +132,7 @@ function createDemoState(): DesktopState {
     logs,
     credits: { tasksAccepted: 1, creditsEarned: 10, updatedAt: now - 52_000 },
     availableProviders: PROVIDER_CATALOG,
-    notice: 'Đang xem bản mô phỏng giao diện — chạy trong Electron để kết nối hub thật.',
+    notice: 'You are viewing the UI mock — run inside Electron to connect to a real hub.',
   };
 }
 
@@ -183,7 +183,7 @@ function createDemoBridge(): NestyBridge {
         },
         logs: [],
       };
-      log('info', 'connected', `đã kết nối hub (bản mô phỏng) — ${request.hubUrl}`);
+      log('info', 'connected', `connected to hub (mock) — ${request.hubUrl}`);
       emit();
     },
     async disconnect() {
@@ -196,7 +196,7 @@ function createDemoBridge(): NestyBridge {
           activeSlots: 0,
         };
       }
-      log('info', 'stopped', 'Đã ngắt kết nối (bản mô phỏng)');
+      log('info', 'stopped', 'Disconnected (mock)');
       emit();
     },
     async setProvider(id: string, enabled: boolean) {
@@ -210,11 +210,11 @@ function createDemoBridge(): NestyBridge {
           .filter((c): c is CapabilityDeclaration => c !== null);
         state.snapshot = { ...state.snapshot, capabilities };
       }
-      log('info', 'capability_update', `${enabled ? 'bật' : 'tắt'} ${id} (bản mô phỏng)`);
+      log('info', 'capability_update', `${enabled ? 'enabled' : 'disabled'} ${id} (mock)`);
       emit();
     },
     async provision() {
-      throw new Error('Provision chỉ có trong ứng dụng desktop (Electron) — bản mô phỏng không hỗ trợ.');
+      throw new Error('Provisioning is only available in the desktop app (Electron) — the mock bridge does not support it.');
     },
   };
 }

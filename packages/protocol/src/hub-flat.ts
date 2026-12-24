@@ -117,10 +117,10 @@ export function decodeHubToNestFlat(raw: string | Uint8Array): HubToNestMessage 
   try {
     data = JSON.parse(text);
   } catch {
-    fail('MALFORMED_JSON', 'message không phải JSON hợp lệ');
+    fail('MALFORMED_JSON', 'message is not valid JSON');
   }
   if (!isObj(data) || typeof data.type !== 'string') {
-    fail('INVALID_ENVELOPE', 'hub-flat: cần JSON object có "type"');
+    fail('INVALID_ENVELOPE', 'hub-flat: expected a JSON object with "type"');
   }
 
   const envelope: Envelope = {
@@ -203,7 +203,7 @@ export function decodeHubToNestFlat(raw: string | Uint8Array): HubToNestMessage 
       envelope.payload = { code: data.code, message: data.message };
       break;
     default:
-      fail('UNKNOWN_MESSAGE', `message từ hub không thuộc Nest Protocol: "${String(data.type)}"`);
+      fail('UNKNOWN_MESSAGE', `message from hub is not part of the Nest Protocol: "${String(data.type)}"`);
   }
 
   // Qua decoder chuẩn của protocol — validate payload + trả message đã type.

@@ -6,26 +6,26 @@ export const PROVIDER_CATALOG: ProviderInfo[] = [
     id: 'mock.echo',
     label: 'Mock echo',
     description:
-      'Provider mẫu: nhận mọi tệp, trả về JSON tóm tắt task. Chỉ dùng để thử luồng, không phải năng lực thật.',
+      'Sample provider: accepts any file and returns a JSON task summary. For trying the flow — not a real capability.',
     implemented: true,
   },
   {
     id: 'bg_remove',
-    label: 'Tách nền',
+    label: 'Background removal',
     description:
-      'Tách nền ảnh bằng u2netp chạy local (NESTY-AC3/D4). Model placeholder — model chính thức chờ Nolan chốt, follow-up riêng.',
+      'Removes image backgrounds with u2netp running locally (NESTY-AC3/D4). Placeholder model — the production model is pending a decision, tracked as a separate follow-up.',
     implemented: true,
   },
   {
     id: 'transcribe',
-    label: 'Chép âm thanh',
-    description: 'Dự kiến ở M2 — cần đóng gói Whisper local.',
+    label: 'Transcription',
+    description: 'Planned for M2 — needs local Whisper packaging.',
     implemented: false,
   },
   {
     id: 'ocr',
-    label: 'OCR văn bản',
-    description: 'Dự kiến ở M2 — cần đóng gói Tesseract local.',
+    label: 'Text OCR',
+    description: 'Planned for M2 — needs local Tesseract packaging.',
     implemented: false,
   },
 ];

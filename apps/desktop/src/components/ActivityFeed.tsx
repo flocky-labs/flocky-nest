@@ -28,14 +28,14 @@ export function ActivityFeed({
     <section aria-labelledby="log-heading">
       <div className="flex items-baseline justify-between gap-4">
         <h2 id="log-heading" className="font-display text-2xl">
-          Nhật ký phiên
+          Session log
         </h2>
         <span className="inline-flex items-center gap-2 text-sm text-ink-soft">
           <span
             className={`h-2 w-2 rounded-full ${online ? 'bg-moss' : 'bg-ink/25'}`}
             aria-hidden="true"
           />
-          {online ? 'đang nhận' : 'tạm dừng'}
+          {online ? 'live' : 'paused'}
         </span>
       </div>
 
@@ -45,8 +45,8 @@ export function ActivityFeed({
       >
         {logs.length === 0 ? (
           <p className="text-sm leading-relaxed text-paper/60">
-            Chưa có dòng nhật ký nào. Khi Nesty nối được hub, từng bước hello, bid, nhận tệp và nộp
-            kết quả sẽ hiện ở đây.
+            No log lines yet. Once Nesty reaches the hub, each step — hello, bid, input download,
+            result upload — shows up here.
           </p>
         ) : (
           <ol aria-live="polite" className="space-y-2.5 text-[13px] leading-relaxed">

@@ -97,7 +97,7 @@ describe('createBgRemoveProvider (NESTY-AC3)', () => {
 
   it('thiếu input → throw', async () => {
     const p = createBgRemoveProvider({ modelPath: FIXTURE });
-    await expect(p.execute(ctxOf([]))).rejects.toThrow('thiếu input');
+    await expect(p.execute(ctxOf([]))).rejects.toThrow('missing input');
   });
 
   it('model path sai → throw model_not_found', async () => {

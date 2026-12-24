@@ -14,9 +14,9 @@ export function CapabilityLedger({ providers, enabledIds, live, pendingId, onTog
     <section aria-labelledby="cap-heading" className="mt-12">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <h2 id="cap-heading" className="font-display text-2xl">
-          Năng lực expose
+          Capabilities to expose
         </h2>
-        <p className="text-sm text-ink-soft">Hub chỉ gửi offer cho capability đang bật.</p>
+        <p className="text-sm text-ink-soft">The hub only sends offers for enabled capabilities.</p>
       </div>
 
       <ul className="mt-4 border-t border-ink/15">
@@ -45,7 +45,7 @@ export function CapabilityLedger({ providers, enabledIds, live, pendingId, onTog
                 </p>
                 {provider.implemented && on && liveCap ? (
                   <p className="mt-1.5 text-[13px] text-moss-deep">
-                    hợp đồng {liveCap.contract_version} — nhận tệp tới{' '}
+                    contract {liveCap.contract_version} — accepts files up to{' '}
                     {liveCap.accepts.input_max_mb} MB
                   </p>
                 ) : null}
@@ -56,7 +56,7 @@ export function CapabilityLedger({ providers, enabledIds, live, pendingId, onTog
                   type="button"
                   role="switch"
                   aria-checked={on}
-                  aria-label={`${on ? 'Tắt' : 'Bật'} ${provider.label}`}
+                  aria-label={`${on ? 'Disable' : 'Enable'} ${provider.label}`}
                   disabled={pending}
                   onClick={() => onToggle(provider.id, !on)}
                   className="inline-flex items-center gap-2.5 rounded-full py-1 disabled:cursor-progress disabled:opacity-60"
@@ -73,12 +73,12 @@ export function CapabilityLedger({ providers, enabledIds, live, pendingId, onTog
                     />
                   </span>
                   <span className="w-[4.6rem] text-left text-sm font-medium text-ink-soft">
-                    {pending ? 'đang lưu…' : on ? 'Đang bật' : 'Đang tắt'}
+                    {pending ? 'saving…' : on ? 'On' : 'Off'}
                   </span>
                 </button>
               ) : (
                 <span className="mt-0.5 rounded-full border border-ink/20 px-3 py-1 text-xs whitespace-nowrap text-ink-soft">
-                  chưa hỗ trợ
+                  not implemented
                 </span>
               )}
             </li>
