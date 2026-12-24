@@ -1,6 +1,6 @@
 {
   "name": "@nesty/desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Flocky Nest desktop — cửa sổ điều khiển Nest chạy trên máy client (Electron + React + TypeScript + Tailwind).",
   "type": "module",
@@ -18,11 +18,11 @@
   "dependencies": {
     "@fontsource-variable/newsreader": "^5.3.1",
     "@fontsource/be-vietnam-pro": "^5.3.1",
+    "@nesty/bg-remove": "*",
     "@nesty/nest-client": "*",
     "@nesty/protocol": "*",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "@nesty/bg-remove": "*"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -30,10 +30,10 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "45.8.2",
+    "electron-builder": "26.18.0",
     "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.4.4",
-    "electron-builder": "26.18.0"
+    "vite": "^8.4.4"
   },
   "author": {
     "name": "Flocky Labs",
