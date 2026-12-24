@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   dmg:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - name: Validate release tag (semver ^v\d+\.\d+\.\d+$)
@@ -52,18 +52,18 @@ jobs:
             echo "checkout_ref=" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ steps.release_tag.outputs.checkout_ref || github.ref }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.12'
           cache: 'npm'
           cache-dependency-path: package-lock.json
 
       - name: Cache Electron / electron-builder
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/Library/Caches/electron
@@ -82,7 +82,7 @@ jobs:
 
       # Signs and notarizes with Developer ID when all required secrets are configured;
       # otherwise builds unsigned (existing anonymous releases stay green).
-      # APPLE_API_KEY is passed as base64/raw PEM of the .p8; mac-sign.cjs materializes
+      # APPLE_API_KEY is passed as base64/raw PEM of the .p8; mac-sign-env.cjs materializes
       # a 0600 temp file and points APPLE_API_KEY at its path for @electron/notarize.
       - name: Build DMG (arm64)
         env:
@@ -108,7 +108,7 @@ jobs:
           hdiutil imageinfo apps/desktop/release/*.dmg | head -20
 
       - name: Upload DMG artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: flocky-nest-dmg
           path: apps/desktop/release/*.dmg
