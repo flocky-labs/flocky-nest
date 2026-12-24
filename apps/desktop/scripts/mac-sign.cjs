@@ -7,7 +7,7 @@
  */
 
 const path = require('node:path');
-const { getSigningMode, getNotarizeMode } = require('./mac-sign-env.cjs');
+const { getSigningMode, getNotarizeMode, materializeApiKeyFile } = require('./mac-sign-env.cjs');
 
 module.exports = () => {
   const signing = getSigningMode();
@@ -35,6 +35,10 @@ module.exports = () => {
         'Set APPLE_API_KEY + APPLE_API_KEY_ID + APPLE_API_ISSUER (or the Apple ID / keychain profile trio).'
     );
   }
+
+  // @electron/notarize 2.5.0 requires a .p8 file path, so convert the secret
+  // (base64 / raw PEM) into a 0600 temp file before electron-builder reads env.
+  materializeApiKeyFile();
 
   mac.notarize = Boolean(notarize);
   console.log(`[mac-sign] Signing enabled (${signing}); notarize=${notarize || 'disabled'}.`);

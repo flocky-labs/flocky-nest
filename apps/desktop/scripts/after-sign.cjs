@@ -23,11 +23,19 @@ module.exports = async function afterSign(context) {
   }
 
   const appOutDir = context.appOutDir;
-  const appPath = fs.readdirSync(appOutDir)
+  const apps = fs.readdirSync(appOutDir)
     .filter((name) => name.endsWith('.app'))
-    .map((name) => path.join(appOutDir, name))[0];
+    .map((name) => path.join(appOutDir, name));
+  const expected = context.packager && context.packager.appInfo
+    ? context.packager.appInfo.productFilename
+    : undefined;
+  const appPath = apps.length === 1
+    ? apps[0]
+    : apps.find((candidate) => expected && path.basename(candidate) === `${expected}.app`);
   if (!appPath) {
-    throw new Error(`[mac-sign] No .app bundle found in ${appOutDir} after signing`);
+    throw new Error(
+      `[mac-sign] Expected ${expected ? `${expected}.app` : 'a single .app'} in ${appOutDir}, found: ${apps.join(', ') || 'none'}`
+    );
   }
 
   console.log(`[mac-sign] Verifying Developer ID signature: ${appPath}`);

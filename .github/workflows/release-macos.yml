@@ -82,6 +82,8 @@ jobs:
 
       # Signs and notarizes with Developer ID when all required secrets are configured;
       # otherwise builds unsigned (existing anonymous releases stay green).
+      # APPLE_API_KEY is passed as base64/raw PEM of the .p8; mac-sign.cjs materializes
+      # a 0600 temp file and points APPLE_API_KEY at its path for @electron/notarize.
       - name: Build DMG (arm64)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

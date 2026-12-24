@@ -138,7 +138,7 @@ The v0.1.1 macOS DMG (arm64-only) is **unsigned**. After downloading through a b
 
 The long-term fix is **Developer ID Application signing + `notarytool` notarization with ticket stapling** in the release pipeline (`.github/workflows/release-macos.yml`, driven by `apps/desktop/scripts/mac-sign.cjs`, `mac-sign-env.cjs` and `after-sign.cjs`).
 
-Chosen method: **App Store Connect API key** (`notarytool` with `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`). Fallbacks supported by electron-builder: Apple ID + app-specific password + team ID, or a stored `notarytool` keychain profile. Note that electron-builder expects `APPLE_API_ISSUER` — the workflow also accepts `APPLE_API_KEY_ISSUER` and maps it automatically.
+Chosen method: **App Store Connect API key** (`notarytool` with `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`). `@electron/notarize` requires `APPLE_API_KEY` to be a **path** to the `.p8` key, so `mac-sign-env.cjs` decodes the secret (base64 or raw PEM) into a `0600` temp file and exports the path for electron-builder. Fallbacks supported by electron-builder: Apple ID + app-specific password + team ID, or a stored `notarytool` keychain profile. Note that electron-builder expects `APPLE_API_ISSUER`; both `APPLE_API_ISSUER` and `APPLE_API_KEY_ISSUER` are accepted.
 
 ### CI behavior
 
@@ -155,7 +155,7 @@ Required GitHub repository secrets (all handled by `notarytool`; the `.p12` pass
 | `CSC_LINK` | Base64-encoded Developer ID Application `.p12` certificate (`base64 -i cert.p12 \| tr -d '\n'`) |
 | `CSC_KEY_PASSWORD` | Password used when exporting the `.p12` |
 | `CSC_NAME` | Exact identity, e.g. `Developer ID Application: Flocky Labs (<TEAM_ID>)` (optional but recommended) |
-| `APPLE_API_KEY` | Contents of the `.p8` App Store Connect API key file (base64 or raw PEM) |
+| `APPLE_API_KEY` | Base64 of the `.p8` App Store Connect API key file (`base64 -i AuthKey_<KEY_ID>.p8 \| tr -d '\n'`); raw PEM or an existing `.p8` path also works. Decoded to a `0600` temp file for `notarytool` |
 | `APPLE_API_KEY_ID` | Key ID from App Store Connect |
 | `APPLE_API_ISSUER` | Issuer ID from App Store Connect (`APPLE_API_KEY_ISSUER` also accepted) |
 
@@ -168,6 +168,14 @@ Import your Developer ID certificate into the macOS keychain, then:
 ```bash
 # Identity auto-discovered from the keychain:
 CSC_NAME="Developer ID Application: Flocky Labs (<TEAM_ID>)" npm run dist:mac -w @nesty/desktop
+
+# Or from a .p12 plus an App Store Connect API key (base64 .p8, decoded to a temp file):
+CSC_LINK="$(base64 -i cert.p12 | tr -d '\n')" \
+CSC_KEY_PASSWORD='…' \
+APPLE_API_KEY="$(base64 -i AuthKey_<KEY_ID>.p8 | tr -d '\n')" \
+APPLE_API_KEY_ID='<KEY_ID>' \
+APPLE_API_ISSUER='<ISSUER_ID>' \
+  npm run dist:mac -w @nesty/desktop
 
 # Or from a .p12 plus a stored notarytool profile:
 CSC_LINK="$(base64 -i cert.p12 | tr -d '\n')" \
