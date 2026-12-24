@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const repoRoot = path.resolve(root, '../..');
-const target = process.argv[2] || 'all'; // 'linux' | 'win' | 'all'
+const target = process.argv[2] || 'all'; // 'linux' | 'win' | 'mac' | 'all'
 
 const desktopNm = path.join(root, 'node_modules');
 const bgRemoveSrc = path.join(repoRoot, 'packages', 'bg-remove');
@@ -37,8 +37,9 @@ const ortBin = path.join(desktopNm, 'onnxruntime-node', 'bin', 'napi-v6');
 const keep = {
   linux: new Set(['linux/x64']),
   win: new Set(['win32/x64']),
-  all: new Set(['linux/x64', 'win32/x64']),
-}[target] || new Set(['linux/x64', 'win32/x64']);
+  mac: new Set(['darwin/arm64']),
+  all: new Set(['linux/x64', 'win32/x64', 'darwin/arm64']),
+}[target] || new Set(['linux/x64', 'win32/x64', 'darwin/arm64']);
 
 if (existsSync(ortBin)) {
   for (const platform of ['darwin', 'linux', 'win32']) {
