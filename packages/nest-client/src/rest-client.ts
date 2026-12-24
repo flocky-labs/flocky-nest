@@ -80,7 +80,7 @@ export async function provisionNest(request: ProvisionRequest): Promise<Provisio
   const nestId = body['nest_id'];
   const deviceToken = body['device_token'];
   if (typeof nestId !== 'string' || typeof deviceToken !== 'string') {
-    throw new Error('nest_register_failed: response thiếu nest_id/device_token');
+    throw new Error('nest_register_failed: response missing nest_id/device_token');
   }
   return { nest_id: nestId, device_token: deviceToken };
 }

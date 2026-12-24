@@ -29,7 +29,7 @@ function createDemoState(): DesktopState {
   const now = Date.now();
   const snapshot: ClientSnapshot = {
     hubUrl: 'ws://127.0.0.1:8080/nest/ws',
-    name: 'Nest-Triệu-Tứ-01',
+    name: 'Nest-Demo-01',
     state: 'online',
     sessionId: 'f3a9c2e1',
     maxConcurrentTasks: 3,

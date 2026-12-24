@@ -40,14 +40,14 @@ function requireString(obj: Obj, key: string, path: string): string {
 function optionalString(obj: Obj, key: string, path: string): string | undefined {
   const v = obj[key];
   if (v === undefined || v === null) return undefined;
-  if (typeof v !== 'string') fail('INVALID_PAYLOAD', `${path}.${key}: cần chuỗi`);
+  if (typeof v !== 'string') fail('INVALID_PAYLOAD', `${path}.${key}: must be a string`);
   return v;
 }
 
 function requireNumber(obj: Obj, key: string, path: string): number {
   const v = obj[key];
   if (typeof v !== 'number' || !Number.isFinite(v)) {
-    fail('INVALID_PAYLOAD', `${path}.${key}: cần số hữu hạn`);
+    fail('INVALID_PAYLOAD', `${path}.${key}: must be a finite number`);
   }
   return v;
 }
@@ -60,19 +60,19 @@ function requireNonNegativeNumber(obj: Obj, key: string, path: string): number {
 
 function requireObject(obj: Obj, key: string, path: string): Obj {
   const v = obj[key];
-  if (!isObj(v)) fail('INVALID_PAYLOAD', `${path}.${key}: cần object`);
+  if (!isObj(v)) fail('INVALID_PAYLOAD', `${path}.${key}: must be an object`);
   return v;
 }
 
 function requireArray(obj: Obj, key: string, path: string): unknown[] {
   const v = obj[key];
-  if (!Array.isArray(v)) fail('INVALID_PAYLOAD', `${path}.${key}: cần array`);
+  if (!Array.isArray(v)) fail('INVALID_PAYLOAD', `${path}.${key}: must be an array`);
   return v;
 }
 
 function requireBoolean(obj: Obj, key: string, path: string): boolean {
   const v = obj[key];
-  if (typeof v !== 'boolean') fail('INVALID_PAYLOAD', `${path}.${key}: cần boolean`);
+  if (typeof v !== 'boolean') fail('INVALID_PAYLOAD', `${path}.${key}: must be a boolean`);
   return v;
 }
 
@@ -101,7 +101,7 @@ export function parseEnvelope(raw: string | Uint8Array): Envelope {
   if (typeof data.type !== 'string' || data.type.length === 0) {
     fail('INVALID_ENVELOPE', 'envelope.type: must be a non-empty string');
   }
-  if (typeof data.v !== 'number') fail('INVALID_ENVELOPE', 'envelope.v: cần số');
+  if (typeof data.v !== 'number') fail('INVALID_ENVELOPE', 'envelope.v: must be a number');
   if (data.v !== ENVELOPE_VERSION) {
     fail('UNSUPPORTED_VERSION', `envelope.v=${data.v} is not supported (supported: v=${ENVELOPE_VERSION})`);
   }
@@ -109,9 +109,9 @@ export function parseEnvelope(raw: string | Uint8Array): Envelope {
     fail('INVALID_ENVELOPE', 'envelope.msg_id: must be a non-empty string');
   }
   if (typeof data.ts !== 'string' || Number.isNaN(Date.parse(data.ts))) {
-    fail('INVALID_ENVELOPE', 'envelope.ts: cần ISO-8601 timestamp');
+    fail('INVALID_ENVELOPE', 'envelope.ts: must be an ISO-8601 timestamp');
   }
-  if (!isObj(data.payload)) fail('INVALID_ENVELOPE', 'envelope.payload: cần object');
+  if (!isObj(data.payload)) fail('INVALID_ENVELOPE', 'envelope.payload: must be an object');
   return data as unknown as Envelope;
 }
 
@@ -120,16 +120,16 @@ export function parseEnvelope(raw: string | Uint8Array): Envelope {
 /* -------------------------------------------------------------------------- */
 
 function validateCapabilityManifest(value: unknown, path: string): void {
-  if (!isObj(value)) fail('INVALID_PAYLOAD', `${path}: cần object`);
+  if (!isObj(value)) fail('INVALID_PAYLOAD', `${path}: must be an object`);
   const caps = requireArray(value, 'capabilities', path);
   caps.forEach((cap, i) => {
     const p = `${path}.capabilities[${i}]`;
-    if (!isObj(cap)) fail('INVALID_PAYLOAD', `${p}: cần object`);
+    if (!isObj(cap)) fail('INVALID_PAYLOAD', `${p}: must be an object`);
     requireString(cap, 'capability_id', p);
     requireString(cap, 'contract_version', p);
     const tools = requireArray(cap, 'tools', p);
     tools.forEach((tool, j) => {
-      if (!isObj(tool)) fail('INVALID_PAYLOAD', `${p}.tools[${j}]: cần object`);
+      if (!isObj(tool)) fail('INVALID_PAYLOAD', `${p}.tools[${j}]: must be an object`);
       requireString(tool, 'name', `${p}.tools[${j}]`);
       requireString(tool, 'version', `${p}.tools[${j}]`);
     });
@@ -143,7 +143,7 @@ function validateCapabilitySync(payload: Obj, path: string): void {
   const catalog = requireArray(payload, 'catalog', path);
   catalog.forEach((entry, i) => {
     const p = `${path}.catalog[${i}]`;
-    if (!isObj(entry)) fail('INVALID_PAYLOAD', `${p}: cần object`);
+    if (!isObj(entry)) fail('INVALID_PAYLOAD', `${p}: must be an object`);
     requireString(entry, 'capability_id', p);
     // contract_version tuỳ chọn — flocky-hub không gửi trường này (#44 D15).
     optionalString(entry, 'contract_version', p);
@@ -158,7 +158,7 @@ function validateHubToNestPayload(type: string, payload: Obj): void {
       optionalString(payload, 'contract_version', path);
       if (payload.server_time_ms !== undefined) requireNumber(payload, 'server_time_ms', path);
       if (payload.capability_sync !== undefined) {
-        if (!isObj(payload.capability_sync)) fail('INVALID_PAYLOAD', `${path}.capability_sync: cần object`);
+        if (!isObj(payload.capability_sync)) fail('INVALID_PAYLOAD', `${path}.capability_sync: must be an object`);
         validateCapabilitySync(payload.capability_sync, `${path}.capability_sync`);
       }
       break;
@@ -177,10 +177,10 @@ function validateHubToNestPayload(type: string, payload: Obj): void {
       const inputs = requireArray(payload, 'inputs', path);
       inputs.forEach((input, i) => {
         const p = `${path}.inputs[${i}]`;
-        if (!isObj(input)) fail('INVALID_PAYLOAD', `${p}: cần object`);
+        if (!isObj(input)) fail('INVALID_PAYLOAD', `${p}: must be an object`);
         // name/file_id: có một trong hai — hub gửi file_id, doc 07 v2 dùng name.
         if (input.name === undefined && input.file_id === undefined) {
-          fail('INVALID_PAYLOAD', `${p}: cần "name" hoặc "file_id"`);
+          fail('INVALID_PAYLOAD', `${p}: must have "name" or "file_id"`);
         }
         if (input.name !== undefined) requireString(input, 'name', p);
         if (input.file_id !== undefined) requireString(input, 'file_id', p);
@@ -214,7 +214,7 @@ function validateHubToNestPayload(type: string, payload: Obj): void {
       const tasks = requireArray(payload, 'tasks', path);
       tasks.forEach((task, i) => {
         const p = `${path}.tasks[${i}]`;
-        if (!isObj(task)) fail('INVALID_PAYLOAD', `${p}: cần object`);
+        if (!isObj(task)) fail('INVALID_PAYLOAD', `${p}: must be an object`);
         requireString(task, 'task_id', p);
         requireOneOf(task, 'status', p, ['active', 'cancelled', 'reassigned'] as const);
       });
@@ -252,7 +252,7 @@ function validateNestToHubPayload(type: string, payload: Obj): void {
     case 'ping': {
       requireNonNegativeNumber(payload, 'free_slots', path);
       if (payload.load !== undefined) {
-        if (!isObj(payload.load)) fail('INVALID_PAYLOAD', `${path}.load: cần object`);
+        if (!isObj(payload.load)) fail('INVALID_PAYLOAD', `${path}.load: must be an object`);
         requireNumber(payload.load, 'cpu_pct', `${path}.load`);
         if (payload.load.gpu_pct !== null && payload.load.gpu_pct !== undefined) {
           requireNumber(payload.load, 'gpu_pct', `${path}.load`);
@@ -265,7 +265,7 @@ function validateNestToHubPayload(type: string, payload: Obj): void {
       requireNonNegativeNumber(payload, 'est_wait_ms', path);
       requireNonNegativeNumber(payload, 'est_exec_ms', path);
       if (payload.model_variant !== null && typeof payload.model_variant !== 'string') {
-        fail('INVALID_PAYLOAD', `${path}.model_variant: cần chuỗi hoặc null`);
+        fail('INVALID_PAYLOAD', `${path}.model_variant: must be a string or null`);
       }
       requireNonNegativeNumber(payload, 'slot', path);
       break;

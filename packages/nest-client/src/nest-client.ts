@@ -339,7 +339,7 @@ export class NestClient {
     };
 
     socket.onerror = () => {
-      this.#log('warn', 'socket_error', `lỗi kết nối tới ${this.#options.hubUrl}`);
+      this.#log('warn', 'socket_error', `failed to connect to ${this.#options.hubUrl}`);
     };
   }
 
@@ -351,7 +351,7 @@ export class NestClient {
     this.#clearWelcomeTimer();
     this.#clearPingTimer();
     if (this.#stopped) return;
-    this.#log('warn', 'disconnected', 'mất kết nối tới hub', { code, reason });
+    this.#log('warn', 'disconnected', 'lost connection to hub', { code, reason });
     this.#scheduleReconnect();
   }
 
@@ -361,7 +361,7 @@ export class NestClient {
     const delayMs = backoffDelay(attempt, this.#backoff, this.#random);
     this.#reconnectAttempt = attempt + 1;
     this.#setState('reconnecting');
-    this.#log('info', 'reconnect_scheduled', `thử lại sau ${delayMs}ms`, { attempt, delayMs });
+    this.#log('info', 'reconnect_scheduled', `retrying in ${delayMs}ms`, { attempt, delayMs });
     this.#reconnectTimer = setTimeout(() => {
       this.#reconnectTimer = null;
       this.#connect();
@@ -505,7 +505,7 @@ export class NestClient {
       if (entry && (entry.contract_version === undefined || entry.contract_version === provider.contractVersion)) {
         kept.push(provider);
       } else {
-        this.#log('info', 'capability_dropped', `rời khỏi ${provider.capabilityId} theo capability_sync`, {
+        this.#log('info', 'capability_dropped', `dropped ${provider.capabilityId} per capability_sync`, {
           capability_id: provider.capabilityId,
         });
       }
@@ -706,7 +706,7 @@ export class NestClient {
     } catch (error) {
       if (record.finalized) return;
       const message = errorMessage(error);
-      this.#log('warn', 'task_aborted', `task ${record.taskId} lỗi: ${message}`, {
+      this.#log('warn', 'task_aborted', `task ${record.taskId} failed: ${message}`, {
         task_id: record.taskId,
       });
       this.#finalize(record, 'aborted', message);
@@ -790,7 +790,7 @@ export class NestClient {
       });
       return;
     }
-    this.#log('info', 'task_cancelled', `hub huỷ ${taskId}: ${reason}`, { task_id: taskId, reason });
+    this.#log('info', 'task_cancelled', `hub cancelled ${taskId}: ${reason}`, { task_id: taskId, reason });
     this.#finalize(record, 'aborted', `cancelled: ${reason}`);
   }
 

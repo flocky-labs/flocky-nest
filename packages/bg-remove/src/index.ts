@@ -63,7 +63,7 @@ export function createBgRemoveProvider(options: BgRemoveProviderOptions = {}): C
     }),
     async execute(ctx: TaskContext): Promise<ProviderResult> {
       const input = ctx.inputs[0];
-      if (!input) throw new Error('bg_remove: thiếu input');
+      if (!input) throw new Error('bg_remove: missing input');
       const started = Date.now();
       const outputPath = ctx.workDir + '/output.png';
       const result = await runInWorker(
