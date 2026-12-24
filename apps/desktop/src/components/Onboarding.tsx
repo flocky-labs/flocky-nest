@@ -50,7 +50,7 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
         name: name.trim(),
         hubUrl: hubUrl.trim(),
       });
-      if (!provision) throw new Error('Provision chỉ chạy trong ứng dụng desktop (Electron).');
+      if (!provision) throw new Error('Provisioning only runs inside the Nesty desktop app (Electron).');
       setResult(provision);
       setPhase('connecting');
       await onProvisioned(provision, { name: name.trim(), hubUrl: hubUrl.trim() });
@@ -66,27 +66,27 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
   return (
     <section aria-labelledby="onboarding-heading">
       <h2 id="onboarding-heading" className="font-display text-2xl">
-        Bắt đầu với Nesty
+        Get started with Nesty
       </h2>
       <p className="mt-2 max-w-[58ch] text-sm leading-relaxed text-ink-soft">
-        Ba bước: lấy API key từ web Flocky, để Nesty đăng ký máy này làm một nest, rồi kết nối
-        luôn tới hub. Không cần mở cổng hay IP công khai.
+        Three steps: grab an API key from the Flocky web console, let Nesty register this machine
+        as a nest, then connect straight to the hub. No open ports or public IP required.
       </p>
 
       <ol className="mt-7 space-y-8">
         <li className="grid grid-cols-[2.2rem_1fr] gap-x-3">
           <span className={stepClass} aria-hidden="true">1</span>
           <div>
-            <h3 className="font-semibold text-ink">Nhập API key</h3>
+            <h3 className="font-semibold text-ink">Enter your API key</h3>
             <p className="mt-1 max-w-[48ch] text-sm leading-relaxed text-ink-soft">
-              Tạo key có scope <span className="font-mono text-[13px]">nest:provision</span> trong
-              trang console web Flocky (mục API keys). Key bắt đầu bằng{' '}
+              Create a key with the <span className="font-mono text-[13px]">nest:provision</span>{' '}
+              scope in the Flocky web console (API keys section). The key starts with{' '}
               <span className="font-mono text-[13px]">fk_</span>.
             </p>
             <form onSubmit={(event) => void handleSubmit(event)} className="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <label htmlFor="onb-api-key" className={labelClass}>
-                  API key của bạn
+                  Your API key
                 </label>
                 <input
                   id="onb-api-key"
@@ -101,7 +101,7 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
               </div>
               <div>
                 <label htmlFor="onb-name" className={labelClass}>
-                  Tên nest
+                  Nest name
                 </label>
                 <input
                   id="onb-name"
@@ -114,7 +114,7 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
               </div>
               <div>
                 <label htmlFor="onb-hub-url" className={labelClass}>
-                  Địa chỉ hub (WSS)
+                  Hub address (WSS)
                 </label>
                 <input
                   id="onb-hub-url"
@@ -126,7 +126,7 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
                   className={inputClass}
                 />
                 <p className="mt-1 text-[12px] text-ink-soft">
-                  Mặc định trỏ tới hub chính thức; chỉ đổi khi chạy hub local.
+                  Defaults to the official hub; only change it when running a local hub.
                 </p>
               </div>
               <div className="sm:col-span-2">
@@ -144,13 +144,13 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
                   className="rounded-full bg-ink px-6 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-moss disabled:cursor-progress disabled:opacity-60"
                 >
                   {phase === 'provisioning'
-                    ? 'Đang đăng ký nest…'
+                    ? 'Registering nest…'
                     : phase === 'connecting'
-                      ? 'Đang kết nối hub…'
-                      : 'Đăng ký nest và kết nối'}
+                      ? 'Connecting to hub…'
+                      : 'Register nest and connect'}
                 </button>
                 <p className="mt-3 text-[13px] text-ink-soft">
-                  API key chỉ dùng một lần để đổi device token, không được lưu lại.
+                  The API key is used once to obtain a device token and is never stored.
                 </p>
               </div>
             </form>
@@ -159,41 +159,42 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
         <li className="grid grid-cols-[2.2rem_1fr] gap-x-3">
           <span className={`${stepClass} text-ink/25`} aria-hidden="true">2</span>
           <div>
-            <h3 className="font-semibold text-ink/50">Nesty đăng ký máy này</h3>
+            <h3 className="font-semibold text-ink/50">Nesty registers this machine</h3>
             <p className="mt-1 max-w-[48ch] text-sm leading-relaxed text-ink-soft/70">
-              Manifest phần cứng + danh mục capability đang bật được gửi lên hub; hub trả device
-              token{' '}
-              <span className="font-mono text-[13px]">fkn_</span>. Nếu máy không có keychain,
-              token chỉ nằm trong bộ nhớ — sau khi khởi động lại bạn provision lại (bước 1).
+              The hardware manifest plus the enabled capability list are sent to the hub; the hub
+              returns a device token{' '}
+              <span className="font-mono text-[13px]">fkn_</span>. Without a keychain on the
+              machine, the token stays in memory only — after a restart you provision again
+              (step 1).
             </p>
           </div>
         </li>
         <li className="grid grid-cols-[2.2rem_1fr] gap-x-3">
           <span className={`${stepClass} text-ink/25`} aria-hidden="true">3</span>
           <div>
-            <h3 className="font-semibold text-ink/50">Chạy</h3>
+            <h3 className="font-semibold text-ink/50">Run</h3>
             <p className="mt-1 max-w-[48ch] text-sm leading-relaxed text-ink-soft/70">
-              Nesty mở kết nối WSS tới {hubUrl}, nhận offer và chạy task ngay trên máy
-              này. Màn hình chính sẽ hiện sân tổ, feed việc và credits.
+              Nesty opens a WSS connection to {hubUrl}, receives offers and runs tasks right on
+              this machine. The main screen shows the nest bowls, the task feed and credits.
             </p>
           </div>
         </li>
       </ol>
 
       <p className="mt-6 text-[13px] text-ink-soft">
-        Đã có device token{' '}
-        <span className="font-mono text-[13px]">fkn_</span> từ trước?{' '}
+        Already have a device token{' '}
+        <span className="font-mono text-[13px]">fkn_</span>?{' '}
         <button
           type="button"
           onClick={onAdvanced}
           className="font-medium text-moss underline-offset-2 hover:underline"
         >
-          Kết nối thủ công
+          Connect manually
         </button>
         {result ? (
           <>
             {' '}
-            · nest đã đăng ký: <span className="font-mono text-[13px]">{result.nest_id}</span>
+            · nest registered: <span className="font-mono text-[13px]">{result.nest_id}</span>
           </>
         ) : null}
       </p>

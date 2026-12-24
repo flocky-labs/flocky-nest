@@ -5,43 +5,43 @@ const META: Record<
   { label: string; hint: string; ring: string; text: string; dot: string }
 > = {
   idle: {
-    label: 'Đang nghỉ',
-    hint: 'chưa mở kết nối',
+    label: 'Idle',
+    hint: 'no connection yet',
     ring: 'border-ink/25',
     text: 'text-ink-soft',
     dot: 'bg-ink/30',
   },
   connecting: {
-    label: 'Đang nối',
-    hint: 'mở kết nối tới hub',
+    label: 'Connecting',
+    hint: 'opening connection to the hub',
     ring: 'border-amber',
     text: 'text-ink',
     dot: 'bg-amber',
   },
   handshaking: {
-    label: 'Đang chào',
-    hint: 'gửi hello, chờ welcome',
+    label: 'Handshaking',
+    hint: 'hello sent, waiting for welcome',
     ring: 'border-amber',
     text: 'text-ink',
     dot: 'bg-amber',
   },
   online: {
-    label: 'Đang trực',
-    hint: 'sẵn sàng nhận offer',
+    label: 'On duty',
+    hint: 'ready to receive offers',
     ring: 'border-moss',
     text: 'text-moss-deep',
     dot: 'bg-moss',
   },
   reconnecting: {
-    label: 'Đang nối lại',
-    hint: 'chờ thử lại theo backoff',
+    label: 'Reconnecting',
+    hint: 'retrying with backoff',
     ring: 'border-amber',
     text: 'text-ink',
     dot: 'bg-amber',
   },
   stopped: {
-    label: 'Đang nghỉ',
-    hint: 'đã gửi bye cho hub',
+    label: 'Stopped',
+    hint: 'bye sent to the hub',
     ring: 'border-ink/25',
     text: 'text-ink-soft',
     dot: 'bg-ink/30',
@@ -75,7 +75,7 @@ export function StatusStamp({
         </span>
       </div>
       <p className="mt-1.5 pl-[22px] text-xs text-ink-soft">
-        {sessionId ? `phiên ${sessionId}` : meta.hint}
+        {sessionId ? `session ${sessionId}` : meta.hint}
       </p>
     </div>
   );

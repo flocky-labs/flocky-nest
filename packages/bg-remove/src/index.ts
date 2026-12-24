@@ -85,7 +85,7 @@ export function createBgRemoveProvider(options: BgRemoveProviderOptions = {}): C
           details: `output ${png.width}x${png.height} alpha=${hasAlpha} same_size=${sameSize}`,
         };
       } catch (err) {
-        selfCheck = { passed: false, details: `output không phải PNG hợp lệ: ${err instanceof Error ? err.message : String(err)}` };
+        selfCheck = { passed: false, details: `output is not a valid PNG: ${err instanceof Error ? err.message : String(err)}` };
       }
 
       return {
@@ -107,7 +107,7 @@ function runInWorker(job: {
   const workerPath = resolveWorkerPath();
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
-      reject(new Error('bg_remove: aborted trước khi chạy'));
+      reject(new Error('bg_remove: aborted before it started'));
       return;
     }
     const worker = new Worker(workerPath, { workerData: job });
@@ -128,7 +128,7 @@ function runInWorker(job: {
     });
     worker.once('exit', (code) => {
       signal.removeEventListener('abort', abort);
-      if (!settled) reject(new Error(`bg_remove worker thoát sớm (code ${code})`));
+      if (!settled) reject(new Error(`bg_remove worker exited early (code ${code})`));
     });
   });
 }

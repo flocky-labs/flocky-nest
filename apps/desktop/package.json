@@ -2,7 +2,7 @@
   "name": "@nesty/desktop",
   "version": "0.1.1",
   "private": true,
-  "description": "Flocky Nest desktop — cửa sổ điều khiển Nest chạy trên máy client (Electron + React + TypeScript + Tailwind).",
+  "description": "Flocky Nest desktop — control window for the Nest running on a client machine (Electron + React + TypeScript + Tailwind).",
   "type": "module",
   "main": "dist-electron/main.cjs",
   "scripts": {

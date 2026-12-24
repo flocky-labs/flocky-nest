@@ -248,17 +248,17 @@ function registerIpc(): void {
   ipcMain.handle('nesty:connect', async (_event, request: ConnectRequest) => {
     const hubUrl = request.hubUrl.trim();
     if (!/^wss?:\/\//i.test(hubUrl)) {
-      throw new Error('Địa chỉ hub phải bắt đầu bằng ws:// hoặc wss://');
+      throw new Error('Hub address must start with ws:// or wss://');
     }
     const name = request.name.trim();
-    if (!name) throw new Error('Tên Nest không được để trống');
+    if (!name) throw new Error('Nest name must not be empty');
     const token = request.token?.trim() || decryptToken(config.tokenEnc);
-    if (!token) throw new Error('Cần Nest Token (fkn_…) cho lần kết nối đầu tiên');
+    if (!token) throw new Error('A Nest token (fkn_…) is required for the first connection');
     const enabledProviders = request.enabledProviders.filter((id) =>
       PROVIDER_CATALOG.some((provider) => provider.id === id && provider.implemented),
     );
     if (enabledProviders.length === 0) {
-      throw new Error('Chọn ít nhất một capability để expose');
+      throw new Error('Pick at least one capability to expose');
     }
 
     const encrypted = encryptToken(token);
@@ -275,7 +275,7 @@ function registerIpc(): void {
     // mở đầu, đặt trước await thì cảnh báo fail-closed bị xoá ngay lập tức.
     notice = encrypted
       ? null
-      : 'Máy không có keychain/secret service — Nest Token chỉ giữ trong bộ nhớ, bạn cần đăng nhập lại sau khi khởi động lại ứng dụng.';
+      : 'No keychain/secret service on this machine — the Nest token is kept in memory only and you must reconnect after restarting the app.';
     pushState();
   });
 
@@ -290,8 +290,8 @@ function registerIpc(): void {
       const apiKey = request.apiKey.trim();
       const name = request.name.trim();
       const hubUrl = (request.hubUrl ?? config.hubUrl).trim() || config.hubUrl;
-      if (!/^fk_/i.test(apiKey)) throw new Error('API key phải bắt đầu bằng fk_');
-      if (!name) throw new Error('Tên Nest không được để trống');
+      if (!/^fk_/i.test(apiKey)) throw new Error('API key must start with fk_');
+      if (!name) throw new Error('Nest name must not be empty');
       const hubHttp = hubUrl.replace(/^ws/i, 'http');
       return provisionNest({
         hubHttpUrl: new URL('/', hubHttp).toString(),
@@ -313,7 +313,7 @@ function registerIpc(): void {
         at: Date.now(),
         level: 'info',
         event: 'stopped',
-        message: 'Đã ngắt kết nối và gửi bye cho hub',
+        message: 'Disconnected and sent bye to the hub',
       });
     }
     pushState();
@@ -356,26 +356,26 @@ function updateTray(): void {
   const state = snapshot?.state ?? 'idle';
   const label =
     state === 'online'
-      ? 'đã kết nối'
+      ? 'connected'
       : state === 'reconnecting'
-        ? 'đang kết nối lại'
+        ? 'reconnecting'
         : state === 'stopped'
-          ? 'đã ngắt'
+          ? 'disconnected'
           : state === 'idle'
-            ? 'chờ cấu hình'
-            : 'đang kết nối';
+            ? 'awaiting setup'
+            : 'connecting';
   const busy = snapshot?.activeTasks.filter(
     (task) => task.phase !== 'settled' && task.phase !== 'aborted' && task.phase !== 'idle',
   ).length ?? 0;
-  tray.setToolTip(`Nesty — ${label} · ${busy} task đang chạy`);
+  tray.setToolTip(`Nesty — ${label} · ${busy} task(s) running`);
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Mở Nesty', click: () => win?.show() },
+      { label: 'Open Nesty', click: () => win?.show() },
       { type: 'separator' },
-      { label: `${label} · ${busy} task đang chạy`, enabled: false },
+      { label: `${label} · ${busy} task(s) running`, enabled: false },
       { type: 'separator' },
       {
-        label: 'Thoát',
+        label: 'Quit',
         click: () => app.quit(),
       },
     ]),

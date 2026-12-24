@@ -32,7 +32,7 @@ function fail(code: ProtocolError['code'], message: string): never {
 function requireString(obj: Obj, key: string, path: string): string {
   const v = obj[key];
   if (typeof v !== 'string' || v.length === 0) {
-    fail('INVALID_PAYLOAD', `${path}.${key}: cần chuỗi không rỗng`);
+    fail('INVALID_PAYLOAD', `${path}.${key}: must be a non-empty string`);
   }
   return v;
 }
@@ -54,7 +54,7 @@ function requireNumber(obj: Obj, key: string, path: string): number {
 
 function requireNonNegativeNumber(obj: Obj, key: string, path: string): number {
   const n = requireNumber(obj, key, path);
-  if (n < 0) fail('INVALID_PAYLOAD', `${path}.${key}: không được âm`);
+  if (n < 0) fail('INVALID_PAYLOAD', `${path}.${key}: must not be negative`);
   return n;
 }
 
@@ -79,7 +79,7 @@ function requireBoolean(obj: Obj, key: string, path: string): boolean {
 function requireOneOf<T extends string>(obj: Obj, key: string, path: string, allowed: readonly T[]): T {
   const v = obj[key];
   if (typeof v !== 'string' || !(allowed as readonly string[]).includes(v)) {
-    fail('INVALID_PAYLOAD', `${path}.${key}: phải là một trong ${allowed.join(' | ')}`);
+    fail('INVALID_PAYLOAD', `${path}.${key}: must be one of ${allowed.join(' | ')}`);
   }
   return v as T;
 }
@@ -95,18 +95,18 @@ export function parseEnvelope(raw: string | Uint8Array): Envelope {
   try {
     data = JSON.parse(text);
   } catch {
-    fail('MALFORMED_JSON', 'message không phải JSON hợp lệ');
+    fail('MALFORMED_JSON', 'message is not valid JSON');
   }
-  if (!isObj(data)) fail('INVALID_ENVELOPE', 'envelope phải là JSON object');
+  if (!isObj(data)) fail('INVALID_ENVELOPE', 'envelope must be a JSON object');
   if (typeof data.type !== 'string' || data.type.length === 0) {
-    fail('INVALID_ENVELOPE', 'envelope.type: cần chuỗi không rỗng');
+    fail('INVALID_ENVELOPE', 'envelope.type: must be a non-empty string');
   }
   if (typeof data.v !== 'number') fail('INVALID_ENVELOPE', 'envelope.v: cần số');
   if (data.v !== ENVELOPE_VERSION) {
-    fail('UNSUPPORTED_VERSION', `envelope.v=${data.v} không được hỗ trợ (hiện hỗ trợ v=${ENVELOPE_VERSION})`);
+    fail('UNSUPPORTED_VERSION', `envelope.v=${data.v} is not supported (supported: v=${ENVELOPE_VERSION})`);
   }
   if (typeof data.msg_id !== 'string' || data.msg_id.length === 0) {
-    fail('INVALID_ENVELOPE', 'envelope.msg_id: cần chuỗi không rỗng');
+    fail('INVALID_ENVELOPE', 'envelope.msg_id: must be a non-empty string');
   }
   if (typeof data.ts !== 'string' || Number.isNaN(Date.parse(data.ts))) {
     fail('INVALID_ENVELOPE', 'envelope.ts: cần ISO-8601 timestamp');
@@ -229,7 +229,7 @@ function validateHubToNestPayload(type: string, payload: Obj): void {
       break;
     }
     default:
-      fail('UNKNOWN_MESSAGE', `message từ hub không thuộc Nest Protocol: "${type}"`);
+      fail('UNKNOWN_MESSAGE', `message from hub is not part of the Nest Protocol: "${type}"`);
   }
 }
 
@@ -287,7 +287,7 @@ function validateNestToHubPayload(type: string, payload: Obj): void {
     case 'bye':
       break;
     default:
-      fail('UNKNOWN_MESSAGE', `message từ nest không thuộc Nest Protocol: "${type}"`);
+      fail('UNKNOWN_MESSAGE', `message from nest is not part of the Nest Protocol: "${type}"`);
   }
 }
 
@@ -332,7 +332,7 @@ export function decodeNestToHub(raw: string | Uint8Array): NestToHubMessage {
 
 export function encodeHubToNest(message: HubToNestMessage): string {
   if (!HUB_TO_NEST_TYPES.includes(message.type)) {
-    fail('UNKNOWN_MESSAGE', `không phải message hub → nest: "${String(message.type)}"`);
+    fail('UNKNOWN_MESSAGE', `not a hub → nest message: "${String(message.type)}"`);
   }
   validateHubToNestPayload(message.type, message.payload as Obj);
   return encodeEnvelope(message as unknown as Envelope);
@@ -340,7 +340,7 @@ export function encodeHubToNest(message: HubToNestMessage): string {
 
 export function encodeNestToHub(message: NestToHubMessage): string {
   if (!NEST_TO_HUB_TYPES.includes(message.type)) {
-    fail('UNKNOWN_MESSAGE', `không phải message nest → hub: "${String(message.type)}"`);
+    fail('UNKNOWN_MESSAGE', `not a nest → hub message: "${String(message.type)}"`);
   }
   validateNestToHubPayload(message.type, message.payload as Obj);
   return encodeEnvelope(message as unknown as Envelope);

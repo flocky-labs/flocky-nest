@@ -322,7 +322,7 @@ export class NestClient {
       });
       this.#welcomeTimer = setTimeout(() => {
         if (this.#socket === socket && !this.#handshaken) {
-          this.#log('warn', 'welcome_timeout', `không nhận welcome sau ${this.#welcomeTimeoutMs}ms`);
+          this.#log('warn', 'welcome_timeout', `no welcome within ${this.#welcomeTimeoutMs}ms`);
           this.#closeSocket(socket, 4000, 'welcome_timeout');
         }
       }, this.#welcomeTimeoutMs);
@@ -385,7 +385,7 @@ export class NestClient {
       if (this.#state !== 'online') return;
       const now = this.#now();
       if (this.#lastPongAt !== null && now - this.#lastPongAt >= this.#offlineAfterMs) {
-        this.#log('warn', 'heartbeat_timeout', `không có pong trong ${this.#offlineAfterMs}ms`);
+        this.#log('warn', 'heartbeat_timeout', `no pong for ${this.#offlineAfterMs}ms`);
         const socket = this.#socket;
         if (socket) this.#closeSocket(socket, 4001, 'heartbeat_timeout');
         return;
@@ -443,7 +443,7 @@ export class NestClient {
         this.#reconnectAttempt = 0;
         this.#lastPongAt = this.#now();
         this.#setState('online');
-        this.#log('info', 'connected', `đã kết nối hub — session ${message.payload.session_id}`, {
+        this.#log('info', 'connected', `connected to hub — session ${message.payload.session_id}`, {
           session_id: message.payload.session_id,
         });
         this.#startPingTimer();
@@ -510,7 +510,7 @@ export class NestClient {
         });
       }
     }
-    this.#log('info', 'capability_synced', `${kept.length}/${this.#providers.size} capability được giữ`);
+    this.#log('info', 'capability_synced', `${kept.length}/${this.#providers.size} capabilities kept`);
     this.updateProviders(kept);
   }
 
@@ -521,12 +521,12 @@ export class NestClient {
   async #onOffer(offer: TaskOfferPayload): Promise<void> {
     if (this.#state !== 'online') return;
     if (this.#activeJobs.has(offer.task_id)) {
-      this.#log('debug', 'offer_duplicate', `bỏ qua offer trùng ${offer.task_id}`);
+      this.#log('debug', 'offer_duplicate', `skipped duplicate offer ${offer.task_id}`);
       return;
     }
     const freeSlots = this.#maxConcurrentTasks - this.#activeJobs.size;
     if (freeSlots <= 0) {
-      this.#log('info', 'offer_skipped', 'không còn slot trống', {
+      this.#log('info', 'offer_skipped', 'no free slots', {
         task_id: offer.task_id,
         reason: 'no_free_slot',
       });
@@ -534,7 +534,7 @@ export class NestClient {
     }
     const provider = this.#providers.get(offer.capability_id);
     if (!provider) {
-      this.#log('info', 'offer_skipped', `không expose ${offer.capability_id}`, {
+      this.#log('info', 'offer_skipped', `capability not exposed: ${offer.capability_id}`, {
         task_id: offer.task_id,
         reason: 'capability_not_offered',
       });
@@ -542,7 +542,7 @@ export class NestClient {
     }
     const acceptance = acceptsOffer(provider, offer);
     if (!acceptance.ok) {
-      this.#log('info', 'offer_skipped', `offer ngoài phạm vi: ${acceptance.reason}`, {
+      this.#log('info', 'offer_skipped', `offer out of scope: ${acceptance.reason}`, {
         task_id: offer.task_id,
         reason: acceptance.reason,
       });
@@ -591,7 +591,7 @@ export class NestClient {
       return;
     }
     this.#transition(record, 'bid');
-    this.#log('info', 'bid_sent', `đã bid ${offer.task_id} (${offer.capability_id})`, {
+    this.#log('info', 'bid_sent', `bid ${offer.task_id} (${offer.capability_id})`, {
       task_id: offer.task_id,
       capability_id: offer.capability_id,
       slot,
@@ -600,7 +600,7 @@ export class NestClient {
 
     record.bidExpiry = setTimeout(() => {
       if (!record.finalized && record.sm.phase === 'bidding') {
-        this.#log('warn', 'bid_expired', `hub không phản hồi bid ${record.taskId}`, {
+        this.#log('warn', 'bid_expired', `hub never answered bid ${record.taskId}`, {
           task_id: record.taskId,
         });
         this.#finalize(record, 'aborted', 'bid_ttl_expired');
@@ -611,13 +611,13 @@ export class NestClient {
   #onAssign(payload: TaskAssignPayload): void {
     const record = this.#activeJobs.get(payload.task_id);
     if (!record) {
-      this.#log('info', 'assign_ignored', `assign cho task không còn giữ: ${payload.task_id}`, {
+      this.#log('info', 'assign_ignored', `assign for a task no longer held: ${payload.task_id}`, {
         task_id: payload.task_id,
       });
       return;
     }
     if (!record.sm.can('assign')) {
-      this.#log('warn', 'assign_ignored', `task ${payload.task_id} đang ở ${record.sm.phase}`, {
+      this.#log('warn', 'assign_ignored', `task ${payload.task_id} is in ${record.sm.phase}`, {
         task_id: payload.task_id,
         phase: record.sm.phase,
       });
@@ -625,7 +625,7 @@ export class NestClient {
     }
     if (record.bidExpiry) clearTimeout(record.bidExpiry);
     this.#transition(record, 'assign');
-    this.#log('info', 'task_assigned', `được giao ${payload.task_id}`, {
+    this.#log('info', 'task_assigned', `assigned ${payload.task_id}`, {
       task_id: payload.task_id,
       exec_deadline_ms: payload.exec_deadline_ms,
     });
@@ -643,7 +643,7 @@ export class NestClient {
     const delayMs = Math.min(Math.max(0, deadlineAt - nowMs), 2 ** 31 - 1);
     record.deadlineTimer = setTimeout(() => {
       if (!record.finalized) {
-        this.#log('warn', 'exec_deadline_exceeded', `quá exec_deadline cho ${record.taskId}`, {
+        this.#log('warn', 'exec_deadline_exceeded', `exec_deadline exceeded for ${record.taskId}`, {
           task_id: record.taskId,
         });
         record.controller.abort(new DOMException('exec_deadline_exceeded', 'AbortError'));
@@ -698,7 +698,7 @@ export class NestClient {
       });
       if (!sent) throw new Error('send_result_ready_failed');
       this.#transition(record, 'upload_complete');
-      this.#log('info', 'result_ready', `đã nộp kết quả ${record.taskId}`, {
+      this.#log('info', 'result_ready', `submitted result ${record.taskId}`, {
         task_id: record.taskId,
         bytes: data.byteLength,
         sha256: digest,
@@ -729,10 +729,10 @@ export class NestClient {
       }
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (!sha256Matches(bytes, ref.sha256)) {
-        throw new Error(`INPUT_CORRUPT: sha256 không khớp (${label})`);
+        throw new Error(`INPUT_CORRUPT: sha256 mismatch (${label})`);
       }
       if (ref.bytes > 0 && bytes.byteLength !== ref.bytes) {
-        throw new Error(`INPUT_CORRUPT: bytes không khớp (${label})`);
+        throw new Error(`INPUT_CORRUPT: byte count mismatch (${label})`);
       }
       const safeName = path.basename(label).replace(/[^A-Za-z0-9._-]/g, '_') || 'input';
       const filePath = path.join(dir, `${index}-${safeName}`);
@@ -785,7 +785,7 @@ export class NestClient {
   #onCancel(taskId: string, reason: string): void {
     const record = this.#activeJobs.get(taskId);
     if (!record) {
-      this.#log('debug', 'cancel_unknown', `task_cancel cho task không hoạt động: ${taskId}`, {
+      this.#log('debug', 'cancel_unknown', `task_cancel for an inactive task: ${taskId}`, {
         task_id: taskId,
       });
       return;
@@ -797,14 +797,14 @@ export class NestClient {
   #onSettled(taskId: string, outcome: SettleOutcome, rewardCredits?: number): void {
     const record = this.#activeJobs.get(taskId);
     if (!record) {
-      this.#log('info', 'settled_unknown', `task_settled cho task không hoạt động: ${taskId}`, {
+      this.#log('info', 'settled_unknown', `task_settled for an inactive task: ${taskId}`, {
         task_id: taskId,
         outcome,
       });
       return;
     }
     if (!record.sm.can('settled')) {
-      this.#log('warn', 'settled_ignored', `task ${taskId} ở ${record.sm.phase} không nhận settled`, {
+      this.#log('warn', 'settled_ignored', `task ${taskId} in ${record.sm.phase} does not accept settled`, {
         task_id: taskId,
       });
       return;
@@ -825,7 +825,7 @@ export class NestClient {
     for (const record of [...this.#activeJobs.values()]) {
       const status = statusById.get(record.taskId);
       if (status !== 'active') {
-        this.#log('info', 'task_sync_abort', `task_sync: bỏ ${record.taskId} (${status ?? 'không có trong sync'})`, {
+        this.#log('info', 'task_sync_abort', `task_sync: dropping ${record.taskId} (${status ?? 'not in sync'})`, {
           task_id: record.taskId,
           status: status ?? 'not_listed',
         });

@@ -17,7 +17,7 @@ export type SocketFactory = (url: string) => SocketLike;
 export const defaultSocketFactory: SocketFactory = (url) => {
   const Ctor = (globalThis as { WebSocket?: new (u: string) => unknown }).WebSocket;
   if (!Ctor) {
-    throw new Error('Không có WebSocket toàn cầu — cần Node >= 22 hoặc truyền createSocket');
+    throw new Error('No global WebSocket — need Node >= 22 or pass createSocket');
   }
   return new Ctor(url) as SocketLike;
 };

@@ -20,19 +20,19 @@ function describe(task: TaskSnapshot): { label: string; tone: string } {
     return { label: PHASE_LABEL.aborted, tone: 'bg-clay' };
   }
   // Phase đang chạy — hiển thị đúng từng bước của state machine (doc 07 §6).
-  return { label: PHASE_LABEL[task.phase] ?? 'đang chạy', tone: 'bg-amber' };
+  return { label: PHASE_LABEL[task.phase] ?? 'running', tone: 'bg-amber' };
 }
 
 export function RecentTasks({ tasks, now }: { tasks: TaskSnapshot[]; now: number }) {
   return (
     <section aria-labelledby="recent-heading" className="mt-10">
       <h2 id="recent-heading" className="font-display text-2xl">
-        Việc gần đây
+        Recent tasks
       </h2>
       {tasks.length === 0 ? (
         <p className="mt-2 max-w-[56ch] text-sm leading-relaxed text-ink-soft">
-          Chưa có việc nào kết thúc trong phiên này. Khi hub chốt một task, kết quả và lý do sẽ
-          được ghi lại ở đây.
+          No task has finished in this session yet. When the hub settles a task, the outcome and
+          reason are recorded here.
         </p>
       ) : (
         <ul className="mt-3 border-t border-ink/15">

@@ -57,7 +57,7 @@ export class IllegalTaskTransitionError extends Error {
   readonly trigger: TaskTrigger;
 
   constructor(phase: TaskPhase, trigger: TaskTrigger) {
-    super(`Không thể "${trigger}" khi task đang ở trạng thái "${phase}"`);
+    super(`Cannot "${trigger}" while the task is in state "${phase}"`);
     this.name = 'IllegalTaskTransitionError';
     this.phase = phase;
     this.trigger = trigger;
