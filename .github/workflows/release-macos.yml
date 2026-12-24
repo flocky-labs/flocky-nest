@@ -25,7 +25,38 @@ jobs:
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
+      - name: Validate release tag (semver ^v\d+\.\d+\.\d+$)
+        id: release_tag
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          INPUT_TAG: ${{ inputs.tag || '' }}
+        run: |
+          SEMVER='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          if [ "$EVENT_NAME" = "push" ]; then
+            TAG="$PUSH_TAG"
+            if [ -n "$TAG" ] && [[ ! "$TAG" =~ $SEMVER ]]; then
+              echo "::warning::Non-semver tag '$TAG' — artifact-only, không upload release"
+              TAG=""
+            fi
+          else
+            TAG="$INPUT_TAG"
+            if [ -n "$TAG" ] && [[ ! "$TAG" =~ $SEMVER ]]; then
+              echo "::error::Invalid inputs.tag '$TAG' (expected ^v[0-9]+\.[0-9]+\.[0-9]+$)"
+              exit 1
+            fi
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ -n "$TAG" ]; then
+            echo "checkout_ref=refs/tags/$TAG" >> "$GITHUB_OUTPUT"
+          else
+            echo "checkout_ref=" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release_tag.outputs.checkout_ref || github.ref }}
 
       - uses: actions/setup-node@v4
         with:
@@ -70,10 +101,10 @@ jobs:
           retention-days: 14
 
       - name: Upload DMG to GitHub Release
-        if: (startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')) || inputs.tag != ''
+        if: steps.release_tag.outputs.tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          RELEASE_TAG: ${{ steps.release_tag.outputs.tag }}
         run: |
           gh release view "$RELEASE_TAG" >/dev/null 2>&1 || \
             gh release create "$RELEASE_TAG" --title "$RELEASE_TAG" --generate-notes
