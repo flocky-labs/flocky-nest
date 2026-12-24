@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag để upload DMG (để trống = chỉ sinh artifact, không đụng release)'
+        description: 'Release tag to upload the DMG to (leave empty = artifact only, no release touched)'
         required: false
         default: ''
 
@@ -20,10 +20,8 @@ concurrency:
 
 jobs:
   dmg:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 60
-    env:
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - name: Validate release tag (semver ^v\d+\.\d+\.\d+$)
         id: release_tag
@@ -37,7 +35,7 @@ jobs:
           if [ "$EVENT_NAME" = "push" ]; then
             TAG="$PUSH_TAG"
             if [ -n "$TAG" ] && [[ ! "$TAG" =~ $SEMVER ]]; then
-              echo "::warning::Non-semver tag '$TAG' — artifact-only, không upload release"
+              echo "::warning::Non-semver tag '$TAG' — artifact-only, no release upload"
               TAG=""
             fi
           else
@@ -54,18 +52,18 @@ jobs:
             echo "checkout_ref=" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ steps.release_tag.outputs.checkout_ref || github.ref }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.12'
           cache: 'npm'
           cache-dependency-path: package-lock.json
 
       - name: Cache Electron / electron-builder
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/Library/Caches/electron
@@ -82,10 +80,27 @@ jobs:
       - name: Build workspace packages
         run: npm run build
 
-      - name: Build unsigned DMG (arm64)
+      # Signs and notarizes with Developer ID when all required secrets are configured;
+      # otherwise builds unsigned (existing anonymous releases stay green).
+      # APPLE_API_KEY is passed as base64/raw PEM of the .p8; mac-sign-env.cjs materializes
+      # a 0600 temp file and points APPLE_API_KEY at its path for @electron/notarize.
+      - name: Build DMG (arm64)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run dist:mac -w @nesty/desktop
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          CSC_NAME: ${{ secrets.CSC_NAME }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER || secrets.APPLE_API_KEY_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ (secrets.CSC_LINK != '' || secrets.CSC_NAME != '') && 'true' || 'false' }}
+          FLOCKY_MAC_REQUIRE_NOTARIZE: ${{ (secrets.CSC_LINK != '' || secrets.CSC_NAME != '') && '1' || '0' }}
+        run: |
+          node apps/desktop/scripts/mac-sign-env.cjs --check-ci
+          npm run dist:mac -w @nesty/desktop
 
       - name: Verify DMG artifact
         run: |
@@ -93,7 +108,7 @@ jobs:
           hdiutil imageinfo apps/desktop/release/*.dmg | head -20
 
       - name: Upload DMG artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: flocky-nest-dmg
           path: apps/desktop/release/*.dmg
