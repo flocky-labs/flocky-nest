@@ -4,7 +4,7 @@
 
 Flocky Nest implements the contract in **doc 07 — Nest Connection Interface** (v0.2) of the Flock documentation set, along with the constraints from doc 04 (Nest & capability catalog) and doc 08 (Phase 3 — Nest daemon/SDK).
 
-> Status: **v0.1.1 — protocol foundation + CLI + desktop**. The end-to-end flow runs against a mock hub in tests; real providers (`bg_remove`, `transcribe`, …) and signed/notarized macOS release packaging are tracked in later milestones — see [docs/lo-trinh.md](docs/lo-trinh.md) and [macOS code signing & notarization](#macos-code-signing--notarization).
+> Status: **v0.2.0 — protocol foundation + CLI + desktop + pipelines workers**. `@nesty/pipelines` ships real ONNX workers for the Nest pipelines catalog (doc 11 §11): `bg_remove` (ISNet) and `upscale_2x`/`upscale_4x` (Real-ESRGAN), with sha256-pinned model manifests verified before load. Production model pinning waits on the `flocky-models` bucket + CDN; signed/notarized macOS release packaging is tracked in [docs/lo-trinh.md](docs/lo-trinh.md) and [macOS code signing & notarization](#macos-code-signing--notarization).
 
 ---
 
@@ -14,6 +14,7 @@ Flocky Nest implements the contract in **doc 07 — Nest Connection Interface** 
 |---|---|---|
 | `packages/protocol` | `@nesty/protocol` | Envelope, 15 bidirectional message types, runtime-validating codec, task lifecycle state machine (doc 07 §5–§6) |
 | `packages/nest-client` | `@nesty/nest-client` | `NestClient` — daemon logic: connection, handshake, heartbeat, backoff, bid, upload/download, slot management, cleanup; `CapabilityProvider` interface and `mock.echo` sample provider |
+| `packages/pipelines` | `@nesty/pipelines` | Pipelines workers (doc 11 §11): `bg_remove` ISNet + `upscale_2x`/`upscale_4x` Real-ESRGAN on `onnxruntime-node` in worker threads; sha256-pinned model manifest (local dir or CDN download), verify-before-load; fixture models for dev/E2E |
 | `apps/cli` | `@nesty/cli` | `nesty run` — headless daemon for macOS / Linux / Windows |
 | `apps/desktop` | `@nesty/desktop` | Electron + React + Tailwind control window: connection status, nest slots, exposed capabilities, session log |
 
@@ -26,7 +27,7 @@ git clone https://github.com/flocky-labs/flocky-nest.git
 cd flocky-nest
 npm install            # add --include=dev if your npm omits dev dependencies
 npm run build          # protocol → nest-client → cli
-npm test               # 61 tests: codec, state machine, backoff, connection, task lifecycle
+npm test               # 123 tests: codec, state machine, backoff, connection, task lifecycle, manifest + pipelines workers
 ```
 
 ### Run the CLI
@@ -47,7 +48,10 @@ cp .env.example .env   # fill in NESTY_TOKEN, NESTY_HUB_URL…
 npm run build && node --env-file=.env apps/cli/dist/index.js run
 ```
 
-- `--provider` can be repeated. This release only ships `mock.echo` — a sample provider that returns a JSON summary of the task, **for flow testing only**, not a real capability.
+- `--provider` can be repeated. Beyond `mock.echo` (flow testing only), the real pipelines providers are:
+  - `pipelines` — exposes all three Nest pipelines capabilities (`bg_remove` + `upscale_2x` + `upscale_4x`) from `@nesty/pipelines`.
+  - `upscale_2x` / `upscale_4x` — a single upscale capability each.
+  - Model source precedence: `--models-cdn <url>` (fetch `manifest.json` + sha256-verified downloads into `~/.nesty/models`, doc 11 §11) → `--models-dir <dir>` (local `manifest.json` + files) → `--fixtures` (in-repo fixture models with real hashes, dev/E2E only). Env fallbacks: `NESTY_MODELS_CDN`, `NESTY_MODELS_DIR`. Without production models pinned, `bg_remove` (u2netp placeholder, `--model <path>`) is still available.
 - After building: `node apps/cli/dist/index.js run ...`, or `npm link -w @nesty/cli` and call `nesty`.
 - `SIGINT`/`SIGTERM` → sends `bye`, cancels in-flight tasks, removes temporary input, then exits.
 
@@ -95,6 +99,7 @@ For every message, the state machine and open doc questions (plus Nest's assumpt
 packages/
   protocol/        @nesty/protocol     envelope, messages, codec, task-state + tests
   nest-client/     @nesty/nest-client  NestClient, provider interface, mock.echo, backoff, sha256 + tests
+  pipelines/       @nesty/pipelines    bg_remove/upscale ONNX workers + sha256-pinned manifest + tests
 apps/
   cli/             @nesty/cli          nesty run (parseArgs, hardware detect, log)
   desktop/         @nesty/desktop      Electron main/preload (safe IPC) + React renderer
