@@ -5,6 +5,7 @@ import { ActivityFeed } from './components/ActivityFeed.js';
 import { CapabilityLedger } from './components/CapabilityLedger.js';
 import { ConnectForm } from './components/ConnectForm.js';
 import { CreditsCard } from './components/CreditsCard.js';
+import { EarningsTab } from './components/EarningsTab.js';
 import { NestBowls } from './components/NestBowls.js';
 import { Onboarding } from './components/Onboarding.js';
 import { RecentTasks } from './components/RecentTasks.js';
@@ -13,6 +14,8 @@ import { timeAgo } from './format.js';
 import type { ConnectRequest, DesktopState } from '../shared/types.js';
 
 const RUNNING_STATES: ConnectionState[] = ['connecting', 'handshaking', 'online', 'reconnecting'];
+
+type TabId = 'overview' | 'earnings';
 
 function toMessage(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
@@ -127,6 +130,9 @@ export function App() {
   const [now, setNow] = useState(() => Date.now());
   /** Người dùng chọn nhập token fkn_ thủ công thay vì onboarding API key. */
   const [advanced, setAdvanced] = useState(false);
+  const [tab, setTab] = useState<TabId>('overview');
+  // Version từ app.getVersion() — hết hardcode v0.1.0 ở badge/footer (v0.2.0).
+  const [appVersion, setAppVersion] = useState('0.2.0');
 
   useEffect(() => {
     let alive = true;
@@ -141,6 +147,12 @@ export function App() {
       .catch((error: unknown) => {
         if (alive) setFatal(toMessage(error));
       });
+    bridge
+      .getAppVersion()
+      .then((version) => {
+        if (alive) setAppVersion(version);
+      })
+      .catch(() => {});
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => {
       alive = false;
@@ -220,7 +232,7 @@ export function App() {
               <span className="font-display text-[1.4rem] leading-none font-medium tracking-tight">
                 Nesty
               </span>
-              <span className="text-xs text-ink-soft">v0.1.0</span>
+              <span className="text-xs text-ink-soft">v{appVersion}</span>
             </div>
             <h1 className="mt-5 font-display text-[clamp(2.7rem,6vw,4.8rem)] leading-[0.92] font-medium tracking-[-0.025em] break-words">
               {displayName}
@@ -234,6 +246,33 @@ export function App() {
         </header>
 
         <ConnectionFacts snapshot={running ? snapshot : null} now={now} />
+
+        {/* Tab rail (UI spec §6): active tab = ink text + 2px amber underline —
+            amber chỉ dùng cho điểm active, không chỗ nào khác trong tab. */}
+        <nav role="tablist" aria-label="Nesty sections" className="mt-6 flex gap-x-7 border-b border-ink/15">
+          {(
+            [
+              { id: 'overview', label: 'Overview' },
+              { id: 'earnings', label: 'Earnings' },
+            ] as const
+          ).map((entry) => {
+            const active = tab === entry.id;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTab(entry.id)}
+                className={`-mb-px border-b-2 pb-2.5 text-sm font-semibold transition-colors ${
+                  active ? 'border-amber text-ink' : 'border-transparent text-ink-soft hover:text-ink'
+                }`}
+              >
+                {entry.label}
+              </button>
+            );
+          })}
+        </nav>
 
         {state.notice ? (
           <p className="mt-5 rounded-2xl border border-amber/50 bg-amber/10 px-4 py-3 text-sm text-ink">
@@ -249,6 +288,9 @@ export function App() {
           </p>
         ) : null}
 
+        {tab === 'earnings' ? (
+          <EarningsTab connected={running} />
+        ) : (
         <div className="mt-10 grid flex-1 gap-x-12 gap-y-12 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-7">
             {running && snapshot ? (
@@ -312,9 +354,10 @@ export function App() {
             )}
           </div>
         </div>
+        )}
 
         <footer className="mt-14 flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t border-ink/15 pt-5 text-[13px] text-ink-soft">
-          <p>Nesty 0.1.0 — implements the Nest Protocol from the flocky-labs/flock docs (doc 04, 07, 09).</p>
+          <p>Nesty {appVersion} — implements the Nest Protocol from the flocky-labs/flock docs (doc 04, 07, 09).</p>
           <p>Input files stay on this machine only while a task is running.</p>
         </footer>
       </div>

@@ -55,6 +55,46 @@ export interface ProvisionRequest {
   hubUrl?: string;
 }
 
+/** Earnings — mirror của GET /nests/me/earnings (doc 11 §9.4, hub flocky-api). */
+export interface EarningsTotals {
+  earned_all_time: number;
+  earned_7d: number;
+  jobs_completed: number;
+  jobs_failed: number;
+}
+
+export interface EarningsByPipeline {
+  capability_id: string;
+  earned: number;
+  jobs: number;
+}
+
+export interface EarningsDaily {
+  date: string;
+  earned: number;
+  jobs: number;
+}
+
+export interface EarningsBalance {
+  available: number;
+  pending: number;
+}
+
+/** v1 display-only — payout chưa mở (Nolan: hiển thị-only). */
+export interface EarningsReport {
+  totals: EarningsTotals;
+  by_pipeline: EarningsByPipeline[];
+  daily: EarningsDaily[];
+  balance: EarningsBalance;
+  payout_history: Array<Record<string, unknown>>;
+}
+
+export interface EarningsResult {
+  ok: boolean;
+  report: EarningsReport | null;
+  error: string | null;
+}
+
 /** API preload expose cho renderer qua `window.nesty`. */
 export interface NestyBridge {
   getState(): Promise<DesktopState>;
@@ -64,4 +104,8 @@ export interface NestyBridge {
   setProvider(id: string, enabled: boolean): Promise<void>;
   /** Đổi API key `fk_` lấy device token `fkn_` (onboarding — UI cho Leo). */
   provision(request: ProvisionRequest): Promise<ProvisionResult>;
+  /** Earnings từ GET /nests/me/earnings (token fkn_, scope nest:earnings — doc 11 §9.4). */
+  getEarnings(): Promise<EarningsResult>;
+  /** Version ứng dụng (app.getVersion()) — badge + footer dùng, hết hardcode. */
+  getAppVersion(): Promise<string>;
 }

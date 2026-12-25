@@ -1,7 +1,7 @@
 import type { ClientSnapshot, LogEntry } from '@nesty/nest-client';
 import type { CapabilityDeclaration } from '@nesty/protocol';
 import { PROVIDER_CATALOG } from '../shared/catalog.js';
-import type { ConnectRequest, DesktopState, NestyBridge } from '../shared/types.js';
+import type { ConnectRequest, DesktopState, EarningsReport, NestyBridge } from '../shared/types.js';
 
 declare global {
   interface Window {
@@ -14,7 +14,7 @@ function declarationFor(id: string): CapabilityDeclaration | null {
     return {
       capability_id: 'mock.echo',
       contract_version: '1.0',
-      tools: [{ name: 'nesty-mock', version: '0.1.0', models: ['echo'] }],
+      tools: [{ name: 'nesty-mock', version: '0.2.0', models: ['echo'] }],
       accepts: { input_max_mb: 25, formats: ['*'] },
     };
   }
@@ -215,6 +215,31 @@ function createDemoBridge(): NestyBridge {
     },
     async provision() {
       throw new Error('Provisioning is only available in the desktop app (Electron) — the mock bridge does not support it.');
+    },
+    async getEarnings() {
+      // Dữ liệu mẫu đúng shape GET /nests/me/earnings (doc 11 §9.4) — chỉ để xem UI.
+      const today = new Date();
+      const daily = Array.from({ length: 14 }, (_, i) => {
+        const d = new Date(today);
+        d.setDate(d.getDate() - (13 - i));
+        const date = d.toISOString().slice(0, 10);
+        const seeded = [0, 0, 10, 0, 0, 20, 0, 0, 10, 0, 25, 0, 10, 5][i] ?? 0;
+        return { date, earned: seeded, jobs: seeded > 0 ? Math.round(seeded / 10) : 0 };
+      });
+      const report: EarningsReport = {
+        totals: { earned_all_time: 80, earned_7d: 50, jobs_completed: 6, jobs_failed: 1 },
+        by_pipeline: [
+          { capability_id: 'bg_remove', earned: 40, jobs: 4 },
+          { capability_id: 'upscale_2x', earned: 30, jobs: 2 },
+        ],
+        daily,
+        balance: { available: 80, pending: 0 },
+        payout_history: [],
+      };
+      return { ok: true, report, error: null };
+    },
+    async getAppVersion() {
+      return '0.2.0 (demo)';
     },
   };
 }

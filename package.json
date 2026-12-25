@@ -1,6 +1,6 @@
 {
   "name": "nesty-app",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Nesty — ứng dụng Nest chạy trên máy client: kết nối flocky-hub (Nest Protocol, doc 07) và hoàn thành task được giao.",
   "license": "Apache-2.0",

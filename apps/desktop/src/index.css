@@ -12,6 +12,13 @@
   --color-clay: #b94a2e;
   --color-mist: #9dbfb4;
 
+  /* Earnings tab (UI spec §2.1): màu series cố định theo pipeline — P1 indigo,
+     P2 cyan — không đổi theo brand kit (spec: "colors fixed to pipelines"). */
+  --color-p1: #5f63e0;
+  --color-p2: #40c4e8;
+  --color-success: #167c3d;
+  --color-danger: #b42318;
+
   --font-sans: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Newsreader Variable', 'Newsreader', Georgia, 'Times New Roman', serif;
 }
