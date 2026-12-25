@@ -18,10 +18,19 @@ await build({
   // @nesty/bg-remove: external toàn phần để worker.js resolve theo import.meta.url
   // từ dist ESM thật của package (bundle CJS vỡ URL worker). Khi electron-builder
   // đóng gói, symlink workspaces không đi theo — prepare-pack.mjs copy package thật.
+  // @nesty/pipelines: cùng lý do (worker threads + onnxruntime-node + sharp là native).
   // onnxruntime-node: native .node, KHÔNG bundle được. Packaging: electron-builder
   // asarUnpack cho onnxruntime-node/onnxruntime-common/@nesty/bg-remove (fix #54)
   // để dlopen(.node) và Worker đọc file thật ngoài app.asar.
-  external: ['electron', 'onnxruntime-node', 'onnxruntime-common', 'pngjs', '@nesty/bg-remove'],
+  external: [
+    'electron',
+    'onnxruntime-node',
+    'onnxruntime-common',
+    'pngjs',
+    'sharp',
+    '@nesty/bg-remove',
+    '@nesty/pipelines',
+  ],
   sourcemap: true,
   logLevel: 'info',
   entryPoints: {

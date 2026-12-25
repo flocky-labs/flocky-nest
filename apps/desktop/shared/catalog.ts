@@ -13,7 +13,21 @@ export const PROVIDER_CATALOG: ProviderInfo[] = [
     id: 'bg_remove',
     label: 'Background removal',
     description:
-      'Removes image backgrounds with u2netp running locally (NESTY-AC3/D4). Placeholder model — the production model is pending a decision, tracked as a separate follow-up.',
+      'Removes image backgrounds with ISNet running locally via ONNX (doc 11 §11, pipelines). Model files are sha256-pinned in a manifest and verified before load.',
+    implemented: true,
+  },
+  {
+    id: 'upscale_2x',
+    label: 'Image upscale 2×',
+    description:
+      'Upscales images 2× with Real-ESRGAN running locally via ONNX (doc 11 §11, pipelines). Tiled inference keeps memory flat on large inputs.',
+    implemented: true,
+  },
+  {
+    id: 'upscale_4x',
+    label: 'Image upscale 4×',
+    description:
+      'Upscales images 4× with Real-ESRGAN running locally via ONNX (doc 11 §11, pipelines). Tiled inference keeps memory flat on large inputs.',
     implemented: true,
   },
   {

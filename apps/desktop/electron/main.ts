@@ -18,7 +18,15 @@ import { PROVIDER_CATALOG } from '../shared/catalog.js';
 // external trong build-electron.mjs — native module không bundle được; bundle CJS cũng
 // vỡ import.meta.url trong bg-remove index, nên để chạy từ dist ESM thật của package.
 import { createBgRemoveProvider } from '@nesty/bg-remove';
-import type { ConnectRequest, DesktopState, CreditsSummary, ProvisionRequest, PublicConfig } from '../shared/types.js';
+import type {
+  ConnectRequest,
+  DesktopState,
+  CreditsSummary,
+  EarningsReport,
+  EarningsResult,
+  ProvisionRequest,
+  PublicConfig,
+} from '../shared/types.js';
 
 interface StoredConfig {
   hubUrl: string;
@@ -143,19 +151,54 @@ function pushState(): void {
   updateTray();
 }
 
-function buildProviders(enabledIds: string[]): CapabilityProvider[] {
+/**
+ * Nguồn models cho @nesty/pipelines (doc 11 §11): manifest.json + file model cùng
+ * một dir. Thứ tự: NESTY_MODELS_DIR → resources/models (packaged) → ../models (dev).
+ * Không có manifest → null (bg_remove rơi về u2netp, upscale không khai báo).
+ */
+async function pipelineModelSetup(): Promise<{
+  manifest: Awaited<ReturnType<typeof import('@nesty/pipelines').readManifestFile>>;
+  resolver: import('@nesty/pipelines').ModelResolver;
+} | null> {
+  const { existsSync } = await import('node:fs');
+  const candidates = [
+    ...(process.env.NESTY_MODELS_DIR ? [process.env.NESTY_MODELS_DIR] : []),
+    app.isPackaged ? path.join(process.resourcesPath, 'models') : path.join(__dirname, '..', 'models'),
+  ];
+  const dir = candidates.find((candidate) => existsSync(path.join(candidate, 'manifest.json')));
+  if (!dir) return null;
+  const { ModelResolver, readManifestFile } = await import('@nesty/pipelines');
+  const manifest = await readManifestFile(path.join(dir, 'manifest.json'));
+  return { manifest, resolver: new ModelResolver({ manifest, localDir: dir }) };
+}
+
+async function buildProviders(enabledIds: string[]): Promise<CapabilityProvider[]> {
   const providers: CapabilityProvider[] = [];
   if (enabledIds.includes('mock.echo')) providers.push(createMockProvider());
+  const wantsPipelines = enabledIds.some((id) => ['bg_remove', 'upscale_2x', 'upscale_4x'].includes(id));
+  const setup = wantsPipelines ? await pipelineModelSetup() : null;
   if (enabledIds.includes('bg_remove')) {
-    // #54 (D4): modelPath tường minh — defaultModelPath trong @nesty/bg-remove dùng
-    // new URL(rel, import.meta.url) vỡ khi bundle CJS (esbuild shim ERR_INVALID_URL).
-    providers.push(
-      createBgRemoveProvider({
-        modelPath: app.isPackaged
-          ? path.join(process.resourcesPath, 'models', 'u2netp.onnx')
-          : path.join(__dirname, '..', 'models', 'u2netp.onnx'),
-      }),
-    );
+    if (setup) {
+      // Phase 2 (doc 11 §11): ISNet qua @nesty/pipelines khi models đã cấu hình —
+      // thay runner u2netp placeholder của Phase 1.
+      const { createBgRemoveProvider } = await import('@nesty/pipelines');
+      providers.push(createBgRemoveProvider({ resolver: setup.resolver }));
+    } else {
+      // #54 (D4): modelPath tường minh — defaultModelPath trong @nesty/bg-remove dùng
+      // new URL(rel, import.meta.url) vỡ khi bundle CJS (esbuild shim ERR_INVALID_URL).
+      providers.push(
+        createBgRemoveProvider({
+          modelPath: app.isPackaged
+            ? path.join(process.resourcesPath, 'models', 'u2netp.onnx')
+            : path.join(__dirname, '..', 'models', 'u2netp.onnx'),
+        }),
+      );
+    }
+  }
+  if (setup) {
+    const { createUpscaleProvider } = await import('@nesty/pipelines');
+    if (enabledIds.includes('upscale_2x')) providers.push(createUpscaleProvider({ resolver: setup.resolver, scale: 2 }));
+    if (enabledIds.includes('upscale_4x')) providers.push(createUpscaleProvider({ resolver: setup.resolver, scale: 4 }));
   }
   return providers;
 }
@@ -188,7 +231,7 @@ async function startClient(token: string): Promise<void> {
   countedTaskIds.clear();
 
   const slots = Math.max(1, Math.round(config.slots));
-  const providers = buildProviders(config.enabledProviders);
+  const providers = await buildProviders(config.enabledProviders);
   const next = new NestClient({
     hubUrl: config.hubUrl,
     token,
@@ -293,12 +336,13 @@ function registerIpc(): void {
       if (!/^fk_/i.test(apiKey)) throw new Error('API key must start with fk_');
       if (!name) throw new Error('Nest name must not be empty');
       const hubHttp = hubUrl.replace(/^ws/i, 'http');
+      const providers = await buildProviders(config.enabledProviders);
       return provisionNest({
         hubHttpUrl: new URL('/', hubHttp).toString(),
         apiKey,
         name,
         hardware: detectHardware(name, config.slots),
-        providers: buildProviders(config.enabledProviders),
+        providers,
       });
     },
   );
@@ -328,11 +372,40 @@ function registerIpc(): void {
     config = { ...config, enabledProviders: [...set] };
     saveConfig();
     if (client) {
-      client.updateProviders(buildProviders(config.enabledProviders));
+      client.updateProviders(await buildProviders(config.enabledProviders));
       snapshot = client.snapshot();
     }
     pushState();
   });
+
+  /**
+   * Earnings (doc 11 §9.4): GET /nests/me/earnings bằng nest token fkn_
+   * (scope nest:earnings) — cùng nguồn dữ liệu ledger của hub. Lỗi trả
+   * {ok:false, error} — renderer hiển thị empty/fail state, không crash.
+   */
+  ipcMain.handle('nesty:get-earnings', async (): Promise<EarningsResult> => {
+    const token = decryptToken(config.tokenEnc);
+    if (!token) {
+      return { ok: false, report: null, error: 'Not connected — connect a nest first to see earnings.' };
+    }
+    const hubHttp = config.hubUrl.replace(/^ws/i, 'http');
+    const url = new URL('/nests/me/earnings', new URL('/', hubHttp).toString()).toString();
+    try {
+      const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      if (response.status === 401 || response.status === 403) {
+        return { ok: false, report: null, error: 'The hub rejected this nest token — reconnect to refresh it.' };
+      }
+      if (!response.ok) {
+        return { ok: false, report: null, error: `Hub returned HTTP ${response.status} for the earnings query.` };
+      }
+      const report = (await response.json()) as EarningsReport;
+      return { ok: true, report, error: null };
+    } catch (err) {
+      return { ok: false, report: null, error: err instanceof Error ? err.message : 'Network error' };
+    }
+  });
+
+  ipcMain.handle('nesty:get-version', () => app.getVersion());
 }
 
 /**

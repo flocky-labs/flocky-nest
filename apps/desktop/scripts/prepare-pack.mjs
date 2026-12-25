@@ -20,7 +20,8 @@ function ensureRealCopy(src, dst) {
 ensureRealCopy(bgRemoveSrc, bgRemoveDst);
 
 const hoisted = path.join(repoRoot, 'node_modules');
-for (const pkg of ['onnxruntime-node', 'onnxruntime-common', 'pngjs']) {
+// sharp (+ @img native binaries) phục vụ @nesty/pipelines — Phase 2 workers (doc 11 §11).
+for (const pkg of ['onnxruntime-node', 'onnxruntime-common', 'pngjs', 'sharp', '@img', 'detect-libc', 'semver']) {
   const src = path.join(hoisted, pkg);
   const dst = path.join(desktopNm, pkg);
   if (!existsSync(src)) {
@@ -59,7 +60,7 @@ if (existsSync(ortBin)) {
   }
 }
 
-for (const pkg of ['nest-client', 'protocol']) {
+for (const pkg of ['nest-client', 'protocol', 'pipelines']) {
   const src = path.join(repoRoot, 'packages', pkg);
   const dst = path.join(desktopNm, '@nesty', pkg);
   if (existsSync(src)) ensureRealCopy(src, dst);

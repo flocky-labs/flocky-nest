@@ -20,14 +20,14 @@ exports.default = async function beforePack(context) {
   const desktopNm = path.join(appDir, 'node_modules');
   const hoisted = path.join(repoRoot, 'node_modules');
 
-  for (const pkg of ['bg-remove', 'nest-client', 'protocol']) {
+  for (const pkg of ['bg-remove', 'nest-client', 'protocol', 'pipelines']) {
     const src = path.join(repoRoot, 'packages', pkg);
     const dst = path.join(desktopNm, '@nesty', pkg);
     if (existsSync(src)) ensureRealCopy(src, dst);
   }
-  // onnxruntime-node/pngjs: copied+pruned by prepare-pack.mjs per target.
+  // onnxruntime-node/pngjs/sharp(+@img): copied+pruned by prepare-pack.mjs per target.
   // Only copy if missing (do not overwrite — would undo pruning).
-  for (const pkg of ['onnxruntime-node', 'onnxruntime-common', 'pngjs']) {
+  for (const pkg of ['onnxruntime-node', 'onnxruntime-common', 'pngjs', 'sharp', '@img', 'detect-libc', 'semver']) {
     const src = path.join(hoisted, pkg);
     const dst = path.join(desktopNm, pkg);
     if (!existsSync(dst) && existsSync(src)) ensureRealCopy(src, dst);

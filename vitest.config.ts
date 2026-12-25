@@ -8,6 +8,7 @@ export default defineConfig({
     alias: {
       '@nesty/protocol': r('./packages/protocol/src/index.ts'),
       '@nesty/nest-client': r('./packages/nest-client/src/index.ts'),
+      '@nesty/pipelines': r('./packages/pipelines/src/index.ts'),
     },
   },
   test: {
