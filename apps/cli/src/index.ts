@@ -12,7 +12,7 @@ import {
 } from '@nesty/nest-client';
 import { detectHardware } from './hardware.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 
 const HELP = `nesty ${VERSION} — Nest daemon for a client machine (Nest Protocol, doc 07)
 
@@ -32,9 +32,17 @@ Options for "run":
   --name <name>      Nest name (env NESTY_NEST_NAME, default: hostname)
   --workdir <dir>    Temporary input folder, wiped after each task (env NESTY_WORK_DIR, default ~/.nesty/work)
   --slots <n>        Number of parallel execution slots (env NESTY_MAX_SLOTS, default 1)
-  --provider <id>    Capability to expose, repeatable (mock.echo | mock.bg_remove | bg_remove — default mock.echo)
+  --provider <id>    Capability to expose, repeatable
+                     (mock.echo | mock.bg_remove | bg_remove | pipelines | upscale_2x | upscale_4x — default mock.echo)
   --model <path>     .onnx model for bg_remove (env NESTY_BG_REMOVE_MODEL, default bundled u2netp)
   --wire <format>    envelope (doc 07 v2) | hub-flat (real flocky-hub wire, #44) — default hub-flat
+  --fixtures         Use in-repo fixture models for the pipelines workers (dev/E2E — no CDN needed)
+  --models-dir <dir> Local dir holding manifest.json + model files (env NESTY_MODELS_DIR)
+  --models-cdn <url> CDN base, e.g. https://cdn.nolanle.dev/models (env NESTY_MODELS_CDN) —
+                     downloads + sha256-verifies into ~/.nesty/models before load (doc 11 §11)
+
+Capability notes: "pipelines" exposes bg_remove + upscale_2x + upscale_4x from @nesty/pipelines
+(sha256-pinned manifest). Do not combine it with "bg_remove" — same capability id, last one wins.
 
 Other:
   nesty --version | --help
@@ -46,8 +54,18 @@ function printLog(entry: LogEntry): void {
   console.log(`[${time}] ${entry.level.toUpperCase().padEnd(5)} ${entry.event}${detail}`);
 }
 
-async function createProviders(ids: string[], modelPath?: string): Promise<CapabilityProvider[]> {
-  return Promise.all(
+async function fetchManifestText(url: string): Promise<string> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`models manifest fetch failed: HTTP ${response.status}`);
+  return response.text();
+}
+
+async function createProviders(
+  ids: string[],
+  modelPath?: string,
+  models?: { dir?: string; cdn?: string },
+): Promise<CapabilityProvider[]> {
+  const nested = await Promise.all(
     ids.map(async (id) => {
       if (id === 'mock.echo') return createMockProvider();
       // Mock driver cho capability THẬT trong catalog hub (bg_remove 10/10) —
@@ -59,9 +77,32 @@ async function createProviders(ids: string[], modelPath?: string): Promise<Capab
         const { createBgRemoveProvider } = await import('@nesty/bg-remove');
         return createBgRemoveProvider(modelPath ? { modelPath } : {});
       }
-      throw new Error(`Provider "${id}" is not available in Nesty (supported: mock.echo, mock.bg_remove, bg_remove)`);
+      // Pipelines workers thật (doc 11 §11, Phase 2): bg_remove ISNet + upscale_2x/4x qua
+      // @nesty/pipelines. Nguồn models: --models-cdn > --models-dir > --fixtures (dev/E2E).
+      if (id === 'pipelines' || id === 'upscale_2x' || id === 'upscale_4x') {
+        const { buildFixtureManifest, createPipelinesProviders, fixtureDir, parseManifest, readManifestFile, ModelResolver } =
+          await import('@nesty/pipelines');
+        const localDir = models?.dir ? path.resolve(models.dir) : fixtureDir();
+        const cdn = models?.cdn?.replace(/\/$/, '');
+        const manifest = cdn
+          ? parseManifest(await fetchManifestText(`${cdn}/manifest.json`))
+          : models?.dir
+            ? await readManifestFile(path.join(localDir, 'manifest.json'))
+            : await buildFixtureManifest(localDir);
+        const resolver = new ModelResolver(cdn ? { manifest, cdnBase: cdn } : { manifest, localDir });
+        if (id === 'pipelines') return createPipelinesProviders({ resolver });
+        return createPipelinesProviders({
+          resolver,
+          enable: id === 'upscale_2x' ? { upscale_2x: true } : { upscale_4x: true },
+        });
+      }
+      throw new Error(
+        `Provider "${id}" is not available in Nesty (supported: mock.echo, mock.bg_remove, bg_remove, pipelines, upscale_2x, upscale_4x)`,
+      );
     }),
   );
+  // "pipelines" trả 3 providers (bg_remove + upscale_2x + upscale_4x) — flatten về 1 mảng.
+  return nested.flat();
 }
 
 async function provision(argv: string[]): Promise<number> {
@@ -73,6 +114,9 @@ async function provision(argv: string[]): Promise<number> {
       'api-key': { type: 'string' },
       name: { type: 'string' },
       provider: { type: 'string', multiple: true },
+      fixtures: { type: 'boolean' },
+      'models-dir': { type: 'string' },
+      'models-cdn': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -86,7 +130,11 @@ async function provision(argv: string[]): Promise<number> {
   const providerIds = (values.provider ?? process.env.NESTY_PROVIDERS?.split(',') ?? ['mock.echo'])
     .map((id) => id.trim())
     .filter(Boolean);
-  const providers = await createProviders(providerIds);
+  // --fixtures ép dùng fixture models trong repo (dev/E2E), bỏ qua env/dir/cdn.
+  const models = values.fixtures
+    ? {}
+    : { dir: values['models-dir'] ?? process.env.NESTY_MODELS_DIR, cdn: values['models-cdn'] ?? process.env.NESTY_MODELS_CDN };
+  const providers = await createProviders(providerIds, undefined, models);
   const result = await provisionNest({
     hubHttpUrl,
     apiKey,
@@ -116,6 +164,9 @@ async function run(argv: string[]): Promise<number> {
       provider: { type: 'string', multiple: true },
       wire: { type: 'string' },
       model: { type: 'string' },
+      fixtures: { type: 'boolean' },
+      'models-dir': { type: 'string' },
+      'models-cdn': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' },
     },
@@ -159,6 +210,10 @@ async function run(argv: string[]): Promise<number> {
   const providers = await createProviders(
     providerIds,
     values.model ?? process.env.NESTY_BG_REMOVE_MODEL,
+    // --fixtures ép dùng fixture models trong repo (dev/E2E), bỏ qua env/dir/cdn.
+    values.fixtures
+      ? {}
+      : { dir: values['models-dir'] ?? process.env.NESTY_MODELS_DIR, cdn: values['models-cdn'] ?? process.env.NESTY_MODELS_CDN },
   );
   const client = new NestClient({
     hubUrl,
