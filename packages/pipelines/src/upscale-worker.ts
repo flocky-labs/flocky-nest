@@ -40,6 +40,21 @@ export type UpscaleJobResult = UpscaleJobOk | UpscaleJobErr;
 /** Model scale cố định của real-esrgan-x4plus. */
 const MODEL_SCALE = 4;
 
+/** CR1c: đọc index có kiểm — không bao giờ đọc OOB "âm thầm" thành 0. */
+function readByte(buf: Buffer, i: number): number {
+  if (i < 0 || i >= buf.length) throw new Error(`buffer_oob: ${i}/${buf.length}`);
+  return buf[i]!;
+}
+
+function readFloat(buf: Float32Array, i: number): number {
+  if (i < 0 || i >= buf.length) throw new Error(`tensor_oob: ${i}/${buf.length}`);
+  return buf[i]!;
+}
+
+function clampByte(v: number): number {
+  return Math.round(Math.max(0, Math.min(255, v)));
+}
+
 void (async () => {
   const job = workerData as UpscaleJob;
   try {
@@ -109,9 +124,9 @@ void (async () => {
         const plane = winW * winH;
         const nchw = new Float32Array(3 * plane);
         for (let i = 0; i < plane; i++) {
-          nchw[i] = (winBuf[i * 3] ?? 0) / 255;
-          nchw[plane + i] = (winBuf[i * 3 + 1] ?? 0) / 255;
-          nchw[2 * plane + i] = (winBuf[i * 3 + 2] ?? 0) / 255;
+          nchw[i] = readByte(winBuf, i * 3) / 255;
+          nchw[plane + i] = readByte(winBuf, i * 3 + 1) / 255;
+          nchw[2 * plane + i] = readByte(winBuf, i * 3 + 2) / 255;
         }
         const t0 = Date.now();
         const results = await session.run({ [inputName]: new Tensor('float32', nchw, [1, 3, winH, winW]) });
@@ -119,54 +134,65 @@ void (async () => {
         const output = results[session.outputNames[0] ?? ''];
         if (!output) throw new Error('model_has_no_output');
         const oData = output.data as Float32Array;
-        const oPlane = (output.dims as number[])[2]! * (output.dims as number[])[3]!;
+        const oDims = output.dims as number[];
+        if (oDims.length !== 4 || oDims[0] !== 1 || oDims[1] !== 3) {
+          throw new Error(`model_output_unexpected_shape: ${oDims.join('x')}`);
+        }
+        const oH = oDims[2]!;
+        const oW = oDims[3]!;
+        const oPlane = oH * oW;
         // Ghi phần core (bỏ overlap ring): nguồn core bắt đầu tại (tx,ty) —
         // trong cửa sổ tại (tx-sx, ty-sy); output ×MODEL_SCALE.
         const ox0 = (tx - sx) * MODEL_SCALE;
         const oy0 = (ty - sy) * MODEL_SCALE;
         for (let y = 0; y < chh * MODEL_SCALE; y++) {
           const rowIn = oy0 + y;
-          if (rowIn >= outH) break;
+          if (rowIn >= outH || rowIn >= oH) break;
           for (let x = 0; x < cw * MODEL_SCALE; x++) {
             const colIn = ox0 + x;
-            if (colIn >= outW) break;
-            const si = rowIn * oPlane + colIn;
+            if (colIn >= outW || colIn >= oW) break;
+            // CR1a: row stride là oW (layout NCHW [1,3,H,W]), KHÔNG phải
+            // plane size oH*oW — stride sai đọc xuyên sang plane kênh kế/OOB
+            // → output gần như đen.
+            const si = rowIn * oW + colIn;
+            if (si < 0 || si + 2 * oPlane >= oData.length) {
+              throw new Error(`model_output_oob: ${si}/${oData.length}`);
+            }
             const di = ((ty * MODEL_SCALE + y) * outW + (tx * MODEL_SCALE + x)) * 3;
-            out[di] = Math.round(Math.max(0, Math.min(255, (oData[si] ?? 0) * 255)));
-            out[di + 1] = Math.round(Math.max(0, Math.min(255, (oData[oPlane + si] ?? 0) * 255)));
-            out[di + 2] = Math.round(Math.max(0, Math.min(255, (oData[2 * oPlane + si] ?? 0) * 255)));
+            out[di] = clampByte(readFloat(oData, si) * 255);
+            out[di + 1] = clampByte(readFloat(oData, oPlane + si) * 255);
+            out[di + 2] = clampByte(readFloat(oData, 2 * oPlane + si) * 255);
           }
         }
         tiles += 1;
       }
     }
 
-    // Crop về đúng w*scale × h*scale rồi ghép alpha (nếu input có alpha).
+    // Crop pad về FULL ảnh ×4 (w*4 × h*4) trước — upscale_2x resize từ full
+    // image về w*2 × h*2, KHÔNG quarter-crop góc trái-trên (CR1b).
     const targetW = w * job.scale;
     const targetH = h * job.scale;
     let finalPng: Buffer;
-    const rgbCropped = sharp(out, { raw: { width: outW, height: outH, channels: 3 } })
-      .extract({ left: 0, top: 0, width: targetW, height: targetH });
     if (meta.hasAlpha) {
       const alphaBuf = await sharp(job.inputPath)
         .extractChannel('alpha')
         .resize(targetW, targetH, { kernel: 'cubic', fit: 'fill' })
         .raw()
         .toBuffer();
-      const joinChannel = await sharp(
-        await rgbCropped.removeAlpha().raw().toBuffer(),
-        { raw: { width: targetW, height: targetH, channels: 3 } },
-      )
+      // RGB về target dims TRƯỚC khi join alpha (scale 2 = ×4 rồi
+      // area-downscale 0.5 theo doc 11 §11; scale 4 resize là no-op dims).
+      const rgbTarget = await sharp(out, { raw: { width: outW, height: outH, channels: 3 } })
+        .extract({ left: 0, top: 0, width: w * MODEL_SCALE, height: h * MODEL_SCALE })
+        .resize(targetW, targetH, { kernel: 'cubic', fit: 'fill' })
+        .raw()
+        .toBuffer();
+      finalPng = await sharp(rgbTarget, { raw: { width: targetW, height: targetH, channels: 3 } })
         .joinChannel(alphaBuf, { raw: { width: targetW, height: targetH, channels: 1 } })
         .png({ compressionLevel: 6 })
         .toBuffer();
-      finalPng = joinChannel;
     } else {
-      finalPng = await rgbCropped.png({ compressionLevel: 6 }).toBuffer();
-    }
-    if (job.scale !== MODEL_SCALE) {
-      // upscale_2x: ×4 rồi area-downscale 0.5 (doc 11 §11).
-      finalPng = await sharp(finalPng)
+      finalPng = await sharp(out, { raw: { width: outW, height: outH, channels: 3 } })
+        .extract({ left: 0, top: 0, width: w * MODEL_SCALE, height: h * MODEL_SCALE })
         .resize(targetW, targetH, { kernel: 'cubic', fit: 'fill' })
         .png({ compressionLevel: 6 })
         .toBuffer();

@@ -139,6 +139,70 @@ describe('createUpscaleProvider (doc 11 §11, P2)', () => {
     expect(meta.format).toBe('png');
   });
 
+  // ---- CR1 content assertions (verdict Max @ 81e1e88) --------------------
+  // Fixture = ONNX Upsample nearest ×4 → mapping pixel TẤT ĐỊNH:
+  // output(4xi+d, 4yi+d) == input(xi, yi). makePng gradient 12×12 không wrap
+  // kênh (R=(xi*7)%256 ≤ 77, G=(yi*13)%256 ≤ 143, B=(xi+yi)%256 ≤ 22) nên
+  // assertion nội dung là exact/±tol hẹp — 2 bug CR1 (stride sai → đen;
+  // quarter-crop → crop góc) đều phá mapping rõ rệt.
+
+  function expectPixel(
+    img: { width: number; data: Buffer },
+    X: number,
+    Y: number,
+    want: [number, number, number],
+    tol: number,
+  ): void {
+    const i = (Y * img.width + X) * 4;
+    expect(Math.abs(img.data[i]! - want[0])).toBeLessThanOrEqual(tol);
+    expect(Math.abs(img.data[i + 1]! - want[1])).toBeLessThanOrEqual(tol);
+    expect(Math.abs(img.data[i + 2]! - want[2])).toBeLessThanOrEqual(tol);
+  }
+
+  const grad = (xi: number, yi: number): [number, number, number] =>
+    [(xi * 7) % 256, (yi * 13) % 256, (xi + yi) % 256];
+
+  it('×4 content: nearest ×4 pixel mapping holds (CR1a row-stride regression)', async () => {
+    const p = createUpscaleProvider({ resolver, scale: 4, modelId: FIXTURE_UPSCALE_ID });
+    const input = makePng(12, 12); // pad → 16×16, crop về 48×48 — mapping bất biến
+    const result = await p.execute(ctxOf([materialize(input)]));
+    expect(result.selfCheck?.passed).toBe(true);
+    const img = PNG.sync.read(Buffer.from(result.output.data));
+    expect(img.width).toBe(48);
+    expect(img.height).toBe(48);
+    // Mỗi block 4×4 ứng input (xi,yi): sample 4 góc + 1 điểm trong — phủ mọi
+    // hàng output. Bug CR1a (stride = plane size) làm hàng ≥1 đọc OOB → đen,
+    // fail ngay từ block (0,1).
+    for (let yi = 0; yi < 12; yi++) {
+      for (let xi = 0; xi < 12; xi++) {
+        const want = grad(xi, yi);
+        for (const [dx, dy] of [[0, 0], [3, 0], [0, 3], [3, 3], [1, 2]] as const) {
+          expectPixel(img, xi * 4 + dx, yi * 4 + dy, want, 1);
+        }
+      }
+    }
+  });
+
+  it('×2 content: full-image downscale, not top-left quarter (CR1b regression)', async () => {
+    const p = createUpscaleProvider({ resolver, scale: 2, modelId: FIXTURE_UPSCALE_ID });
+    const input = makePng(12, 12); // pad → ×4 = 64×64 → crop 48×48 → resize 24×24
+    const result = await p.execute(ctxOf([materialize(input)]));
+    expect(result.selfCheck?.passed).toBe(true);
+    const img = PNG.sync.read(Buffer.from(result.output.data));
+    expect(img.width).toBe(24);
+    expect(img.height).toBe(24);
+    // Sample tâm mỗi block 2×2 (2xi+1, 2yi+1) → src ≈ 4xi+2.5 trong ảnh ×4
+    // → gần đúng input(xi,yi); cubic giữa các block gradient liền kề lệch
+    // tối đa ~1 đơn vị × trọng số biên → tol 12 đủ hẹp. Bug CR1b (extract
+    // w*2×h*2 từ buffer ×4 = quarter crop) làm nửa phải/dưới ảnh giữ nội
+    // dung của vùng input SAI → lệch hàng chục–trăm đơn vị, fail rõ.
+    for (let yi = 0; yi < 12; yi++) {
+      for (let xi = 0; xi < 12; xi++) {
+        expectPixel(img, xi * 2 + 1, yi * 2 + 1, grad(xi, yi), 12);
+      }
+    }
+  });
+
   it('keeps the input alpha channel in the output (RGBA in → RGBA out ×4)', async () => {
     const p = createUpscaleProvider({ resolver, scale: 4, modelId: FIXTURE_UPSCALE_ID });
     const input = makePng(32, 32, true);
