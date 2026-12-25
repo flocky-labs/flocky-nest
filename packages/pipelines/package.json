@@ -1,0 +1,23 @@
+{
+  "name": "@nesty/pipelines",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Paid pipeline workers for Nesty (doc 11 §11): bg_remove (ISNet) + upscale_2x/4x (Real-ESRGAN) via onnxruntime-node, tiled inference, sha256-pinned model manifest.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "onnxruntime-node": "^1.31.1",
+    "sharp": "^0.34.0"
+  },
+  "peerDependencies": {
+    "@nesty/nest-client": "*"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3"
+  }
+}

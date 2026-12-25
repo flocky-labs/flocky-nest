@@ -1,0 +1,33 @@
+{
+  "manifest_version": 1,
+  "notes": [
+    "Trust gate per doc 11 §11: change only via PR review — the PR pins sha256/bytes per model.",
+    "v0.2.0: production entries stay 'pending' — release CI downloads each model ONCE at release,",
+    "verifies the digest against the review-approved upstream, flips status to 'pinned' with the real",
+    "sha256, then uploads binaries + manifest to R2 flocky-models (cdn.nolanle.dev). Nests refuse to",
+    "load 'pending' entries. Dev/E2E uses fixture models via a runtime-generated manifest instead."
+  ],
+  "models": [
+    {
+      "id": "isnet-general-use",
+      "pipeline": "bg_remove",
+      "version": "1.0.0",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "bytes": 0,
+      "file": "isnet-general-use.onnx",
+      "upstream_source": "hf.co/dis-community/isnet-general-use (onnx export) — pending pin at release",
+      "status": "pending",
+      "config": { "input_size": 1024 }
+    },
+    {
+      "id": "real-esrgan-x4plus",
+      "pipeline": "upscale",
+      "version": "1.0.0",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "bytes": 0,
+      "file": "real-esrgan-x4plus.onnx",
+      "upstream_source": "hf.co/ai-forever/Real-ESRGAN (x4plus onnx export) — pending pin at release",
+      "status": "pending"
+    }
+  ]
+}

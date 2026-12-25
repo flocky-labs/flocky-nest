@@ -13,7 +13,7 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build -w @nesty/protocol && npm run build -w @nesty/nest-client && npm run build -w @nesty/bg-remove && npm run build -w @nesty/cli",
+    "build": "npm run build -w @nesty/protocol && npm run build -w @nesty/nest-client && npm run build -w @nesty/bg-remove && npm run build -w @nesty/pipelines && npm run build -w @nesty/cli",
     "typecheck": "npm run build && npm run typecheck -w @nesty/desktop",
     "test": "vitest run",
     "test:watch": "vitest",
