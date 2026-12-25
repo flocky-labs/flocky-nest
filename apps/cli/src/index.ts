@@ -91,9 +91,10 @@ async function createProviders(
             : await buildFixtureManifest(localDir);
         const resolver = new ModelResolver(cdn ? { manifest, cdnBase: cdn } : { manifest, localDir });
         if (id === 'pipelines') return createPipelinesProviders({ resolver });
+        // enable là opt-out (mặc định cả 3) — tắt cá capability còn lại để expose 1 cap.
         return createPipelinesProviders({
           resolver,
-          enable: id === 'upscale_2x' ? { upscale_2x: true } : { upscale_4x: true },
+          enable: id === 'upscale_2x' ? { bg_remove: false, upscale_4x: false } : { bg_remove: false, upscale_2x: false },
         });
       }
       throw new Error(
