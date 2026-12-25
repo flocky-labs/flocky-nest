@@ -24,7 +24,7 @@ function toMessage(error: unknown): string {
 
 function NestMark() {
   return (
-    <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true" className="text-ink">
+    <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true" className="text-foreground">
       <path
         d="M3.5 16 Q18 31 32.5 16"
         fill="none"
@@ -45,30 +45,53 @@ function NestMark() {
   );
 }
 
+/**
+ * Flight Deck titlebar (kit #60, spec §4): the instrument face — black in
+ * BOTH themes, mono overline left, serial stamp right. Sits above the OS
+ * window chrome as the first strip of the renderer.
+ */
+function Titlebar({ name, version, sessionId }: { name: string; version: string; sessionId: string | null }) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-b border-face-edge bg-face px-5 py-2.5 text-face-fg sm:px-8">
+      <span className="mono-overline truncate">
+        FLOCKY NEST — <span className="text-face-fg">{name}</span>
+      </span>
+      <span className="mono-micro shrink-0 text-face-muted tabular-nums">
+        V{version} · SN {sessionId ?? '—'}
+      </span>
+    </div>
+  );
+}
+
 function ConnectionFacts({ snapshot, now }: { snapshot: ClientSnapshot | null; now: number }) {
   if (!snapshot) {
     return (
-      <div className="mt-8 flex flex-wrap gap-x-8 gap-y-1.5 border-y border-ink/15 py-3 text-sm text-ink-soft">
+      <div className="mt-8 flex flex-wrap gap-x-8 gap-y-1.5 border-y border-edge py-3 text-sm text-muted">
         <span>
-          <span className="font-medium text-ink">Hub</span> not connected
+          <span className="mono-overline mr-2 text-muted">Hub</span> not connected
         </span>
         <span>
-          <span className="font-medium text-ink">Mode</span> awaiting setup
+          <span className="mono-overline mr-2 text-muted">Mode</span> awaiting setup
         </span>
       </div>
     );
   }
   return (
-    <div className="mt-8 flex flex-wrap gap-x-8 gap-y-1.5 border-y border-ink/15 py-3 text-sm text-ink-soft">
+    <div className="mt-8 flex flex-wrap gap-x-8 gap-y-1.5 border-y border-edge py-3 text-sm text-muted">
       <span className="min-w-0 break-all">
-        <span className="font-medium text-ink">Hub</span> {snapshot.hubUrl}
+        <span className="mono-overline mr-2 text-muted">Hub</span>{' '}
+        <span className="font-mono tabular-nums text-foreground">{snapshot.hubUrl}</span>
       </span>
       <span>
-        <span className="font-medium text-ink">Last pong</span> {timeAgo(snapshot.lastPongAt, now)}
+        <span className="mono-overline mr-2 text-muted">Last pong</span>{' '}
+        <span className="font-mono tabular-nums text-foreground">{timeAgo(snapshot.lastPongAt, now)}</span>
       </span>
       <span>
-        <span className="font-medium text-ink">Slots</span> {snapshot.activeSlots}/
-        {snapshot.maxConcurrentTasks} running
+        <span className="mono-overline mr-2 text-muted">Slots</span>{' '}
+        <span className="font-mono tabular-nums text-foreground">
+          {snapshot.activeSlots}/{snapshot.maxConcurrentTasks}
+        </span>{' '}
+        running
       </span>
     </div>
   );
@@ -96,21 +119,18 @@ const STEPS = [
 function HowItWorks() {
   return (
     <section aria-labelledby="how-heading" className="mt-10">
-      <h2 id="how-heading" className="font-display text-2xl">
+      <h2 id="how-heading" className="text-2xl font-bold tracking-tight">
         How a job flows through the nest
       </h2>
       <ol className="mt-5 space-y-5">
         {STEPS.map((step, index) => (
           <li key={step.title} className="grid grid-cols-[2.2rem_1fr] gap-x-3">
-            <span
-              className="font-display text-[2rem] leading-[0.9] font-medium text-moss"
-              aria-hidden="true"
-            >
-              {index + 1}
+            <span className="mt-1 font-mono text-[13px] font-semibold tracking-[0.12em] text-muted" aria-hidden="true">
+              {String(index + 1).padStart(2, '0')}
             </span>
             <div>
-              <h3 className="font-semibold text-ink">{step.title}</h3>
-              <p className="mt-1 max-w-[48ch] text-sm leading-relaxed text-ink-soft">{step.body}</p>
+              <h3 className="font-semibold text-foreground">{step.title}</h3>
+              <p className="mt-1 max-w-[48ch] text-sm leading-relaxed text-muted">{step.body}</p>
             </div>
           </li>
         ))}
@@ -153,10 +173,23 @@ export function App() {
         if (alive) setAppVersion(version);
       })
       .catch(() => {});
+    // Flight Deck theming (spec §5): html[data-theme] is the single switch.
+    // index.html already applied the matchMedia fallback before first paint;
+    // the bridge value (nativeTheme push in Electron) corrects it if needed.
+    bridge
+      .getTheme()
+      .then((theme) => {
+        document.documentElement.dataset.theme = theme;
+      })
+      .catch(() => {});
+    const offTheme = bridge.onThemeChanged((theme) => {
+      document.documentElement.dataset.theme = theme;
+    });
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => {
       alive = false;
       off();
+      offTheme();
       clearInterval(timer);
     };
   }, [bridge]);
@@ -201,18 +234,27 @@ export function App() {
 
   if (fatal) {
     return (
-      <main className="paper-field flex min-h-screen items-center justify-center px-6">
-        <p role="alert" className="max-w-[46ch] rounded-2xl border border-clay/40 bg-clay/10 px-5 py-4 text-clay">
-          Could not read Nesty state: {fatal}
-        </p>
+      <main className="flex min-h-screen flex-col bg-background">
+        <Titlebar name="—" version="—" sessionId={null} />
+        <div className="dot-grid flex flex-1 items-center justify-center px-6">
+          <p
+            role="alert"
+            className="max-w-[46ch] rounded-md border-[1.5px] border-danger bg-danger-soft px-5 py-4 text-sm text-danger"
+          >
+            Could not read Nesty state: {fatal}
+          </p>
+        </div>
       </main>
     );
   }
 
   if (!state) {
     return (
-      <main className="paper-field flex min-h-screen items-center justify-center px-6">
-        <p className="text-ink-soft">Opening Nesty…</p>
+      <main className="flex min-h-screen flex-col bg-background">
+        <Titlebar name="—" version="—" sessionId={null} />
+        <div className="dot-grid flex flex-1 items-center justify-center px-6">
+          <p className="text-muted">Opening Nesty…</p>
+        </div>
       </main>
     );
   }
@@ -223,21 +265,20 @@ export function App() {
   const displayName = snapshot?.name ?? config.name;
 
   return (
-    <main className="paper-field flex min-h-screen flex-col">
+    <main className="flex min-h-screen flex-col bg-background">
+      <Titlebar name={displayName} version={appVersion} sessionId={snapshot?.sessionId ?? null} />
       <div className="mx-auto flex w-full max-w-[1180px] flex-1 flex-col px-6 py-8 sm:px-10 lg:px-14 lg:py-12">
         <header className="flex flex-wrap items-start justify-between gap-8">
           <div className="min-w-0 max-w-[44rem]">
             <div className="flex items-center gap-3">
               <NestMark />
-              <span className="font-display text-[1.4rem] leading-none font-medium tracking-tight">
-                Nesty
-              </span>
-              <span className="text-xs text-ink-soft">v{appVersion}</span>
+              <span className="text-[1.4rem] leading-none font-semibold tracking-tight">Nesty</span>
+              <span className="font-mono text-xs tabular-nums text-muted">v{appVersion}</span>
             </div>
-            <h1 className="mt-5 font-display text-[clamp(2.7rem,6vw,4.8rem)] leading-[0.92] font-medium tracking-[-0.025em] break-words">
+            <h1 className="mt-5 text-[clamp(2.7rem,6vw,4.8rem)] leading-[0.95] font-bold tracking-[-0.033em] break-words">
               {displayName}
             </h1>
-            <p className="mt-4 max-w-[48ch] text-[15px] leading-relaxed text-ink-soft">
+            <p className="mt-4 max-w-[48ch] text-[15px] leading-relaxed text-muted">
               The nest on this machine takes work from flocky-hub, runs it in a folder of its own
               and returns the result to the hub.
             </p>
@@ -247,9 +288,9 @@ export function App() {
 
         <ConnectionFacts snapshot={running ? snapshot : null} now={now} />
 
-        {/* Tab rail (UI spec §6): active tab = ink text + 2px amber underline —
-            amber chỉ dùng cho điểm active, không chỗ nào khác trong tab. */}
-        <nav role="tablist" aria-label="Nesty sections" className="mt-6 flex gap-x-7 border-b border-ink/15">
+        {/* Tab rail: active tab = ink underline + foreground text (kit: amber
+            carries state only, so the old amber underline becomes ink). */}
+        <nav role="tablist" aria-label="Nesty sections" className="mt-6 flex gap-x-7 border-b border-edge">
           {(
             [
               { id: 'overview', label: 'Overview' },
@@ -264,8 +305,10 @@ export function App() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setTab(entry.id)}
-                className={`-mb-px border-b-2 pb-2.5 text-sm font-semibold transition-colors ${
-                  active ? 'border-amber text-ink' : 'border-transparent text-ink-soft hover:text-ink'
+                className={`-mb-px border-b-2 pb-2.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] transition-colors ${
+                  active
+                    ? 'border-foreground text-foreground'
+                    : 'border-transparent text-muted hover:text-accent-strong'
                 }`}
               >
                 {entry.label}
@@ -275,14 +318,14 @@ export function App() {
         </nav>
 
         {state.notice ? (
-          <p className="mt-5 rounded-2xl border border-amber/50 bg-amber/10 px-4 py-3 text-sm text-ink">
+          <p className="mt-5 rounded-md border-[1.5px] border-amber bg-transparent px-4 py-3 text-sm text-amber-strong">
             {state.notice}
           </p>
         ) : null}
         {actionError ? (
           <p
             role="alert"
-            className="mt-5 rounded-2xl border border-clay/40 bg-clay/10 px-4 py-3 text-sm text-clay"
+            className="mt-5 rounded-md border-[1.5px] border-danger bg-danger-soft px-4 py-3 text-sm text-danger"
           >
             {actionError}
           </p>
@@ -341,11 +384,11 @@ export function App() {
                   type="button"
                   onClick={() => void handleDisconnect()}
                   disabled={busyDisconnect}
-                  className="rounded-full border-2 border-ink/25 px-6 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-clay hover:text-clay disabled:cursor-progress disabled:opacity-60"
+                  className="rounded-md border-2 border-edge bg-transparent px-[13px] py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-foreground transition-colors hover:border-danger hover:text-danger disabled:cursor-progress disabled:opacity-60"
                 >
                   {busyDisconnect ? 'Disconnecting…' : 'Disconnect'}
                 </button>
-                <span className="text-[13px] text-ink-soft">
+                <span className="text-[13px] text-muted">
                   Nesty sends bye so the hub withdraws any offer still open.
                 </span>
               </div>
@@ -356,7 +399,7 @@ export function App() {
         </div>
         )}
 
-        <footer className="mt-14 flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t border-ink/15 pt-5 text-[13px] text-ink-soft">
+        <footer className="mt-14 flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t border-edge pt-5 text-[13px] text-muted">
           <p>Nesty {appVersion} — implements the Nest Protocol from the flocky-labs/flock docs (doc 04, 07, 09).</p>
           <p>Input files stay on this machine only while a task is running.</p>
         </footer>

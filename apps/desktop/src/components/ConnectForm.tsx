@@ -9,8 +9,8 @@ interface Props {
 }
 
 const inputClass =
-  'w-full border-b-2 border-ink/20 bg-transparent pt-1 pb-2 text-[17px] text-ink placeholder:text-ink/35 transition-colors focus:border-moss focus:outline-none';
-const labelClass = 'mb-1.5 block text-sm font-medium text-ink-soft';
+  'w-full rounded-md border-[1.5px] border-edge bg-background px-3 py-2 text-[16px] text-foreground placeholder:text-muted-half transition-colors focus:border-accent-strong';
+const labelClass = 'mb-1.5 block font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted';
 
 export function ConnectForm({ config, providers, busy, onSubmit }: Props) {
   const [hubUrl, setHubUrl] = useState(config.hubUrl);
@@ -43,10 +43,10 @@ export function ConnectForm({ config, providers, busy, onSubmit }: Props) {
 
   return (
     <section aria-labelledby="connect-heading">
-      <h2 id="connect-heading" className="font-display text-2xl">
+      <h2 id="connect-heading" className="text-2xl font-bold tracking-tight">
         Connect to flocky-hub
       </h2>
-      <p className="mt-2 max-w-[58ch] text-sm leading-relaxed text-ink-soft">
+      <p className="mt-2 max-w-[58ch] text-sm leading-relaxed text-muted">
         Nesty opens an outbound WSS connection from this machine to the hub — no open ports or
         public IP required. The token and configuration stay on the machine.
       </p>
@@ -119,7 +119,7 @@ export function ConnectForm({ config, providers, busy, onSubmit }: Props) {
             onChange={(event) => setToken(event.target.value)}
             className={inputClass}
           />
-          <p className="mt-2 text-[13px] text-ink-soft">
+          <p className="mt-2 text-[13px] text-muted">
             {config.hasToken
               ? 'The token is encrypted with the OS keychain when available.'
               : 'A fkn_… token issued by the hub for this nest.'}
@@ -134,18 +134,20 @@ export function ConnectForm({ config, providers, busy, onSubmit }: Props) {
               return (
                 <label
                   key={provider.id}
-                  className={`inline-flex cursor-pointer items-center gap-2.5 rounded-full border px-4 py-2 text-sm transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-moss ${
-                    checked ? 'border-moss bg-moss/10 text-ink' : 'border-ink/20 text-ink-soft'
+                  className={`inline-flex cursor-pointer items-center gap-2.5 rounded-sm border-[1.5px] px-[11px] py-2 font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] transition-colors ${
+                    checked
+                      ? 'border-foreground bg-surface text-foreground'
+                      : 'border-edge bg-transparent text-muted hover:border-accent-strong hover:text-accent-strong'
                   }`}
                 >
                   <input
                     type="checkbox"
                     checked={checked}
                     onChange={() => toggle(provider.id)}
-                    className="h-4 w-4 accent-[#245347]"
+                    className="h-4 w-4 accent-accent"
                   />
-                  <span className="font-medium">{provider.label}</span>
-                  <span className="text-ink-soft">{provider.id}</span>
+                  <span>{provider.label}</span>
+                  <span className="text-muted">{provider.id}</span>
                 </label>
               );
             })}
@@ -156,12 +158,12 @@ export function ConnectForm({ config, providers, busy, onSubmit }: Props) {
           <button
             type="submit"
             disabled={busy || enabled.length === 0}
-            className="rounded-full bg-ink px-7 py-3 text-[15px] font-semibold text-paper transition-colors hover:bg-moss disabled:cursor-progress disabled:opacity-60"
+            className="rounded-md border-2 border-foreground bg-foreground px-[18px] py-3 font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-background shadow-offset transition-colors hover:bg-surface hover:text-foreground disabled:cursor-progress disabled:opacity-60"
           >
             {busy ? 'Connecting…' : 'Connect to hub'}
           </button>
           {enabled.length === 0 ? (
-            <span className="text-sm text-clay">Pick at least one capability to expose.</span>
+            <span className="text-sm text-danger">Pick at least one capability to expose.</span>
           ) : null}
         </div>
       </form>

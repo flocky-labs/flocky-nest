@@ -27,10 +27,10 @@ export function NestBowls({
   return (
     <section aria-labelledby="bowls-heading">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <h2 id="bowls-heading" className="font-display text-2xl">
+        <h2 id="bowls-heading" className="text-2xl font-bold tracking-tight">
           Nest bowls
         </h2>
-        <p className="text-sm text-ink-soft">
+        <p className="font-mono text-[12px] tabular-nums text-muted">
           {active.length} slots running, {freeCount} free
         </p>
       </div>
@@ -54,7 +54,7 @@ export function NestBowls({
                     key={curveIndex}
                     d={curve.d}
                     fill="none"
-                    className="stroke-ink"
+                    className="stroke-foreground"
                     strokeOpacity={curve.opacity}
                     strokeWidth={2.6}
                     strokeLinecap="round"
@@ -67,7 +67,7 @@ export function NestBowls({
                     cx="100"
                     cy="78"
                     r="8.5"
-                    className="fill-none stroke-ink/25"
+                    className="fill-none stroke-edge"
                     strokeWidth="1.6"
                     strokeDasharray="3 5"
                   />
@@ -76,11 +76,11 @@ export function NestBowls({
               <figcaption className="-mt-1 flex min-h-[3.2rem] flex-col items-center text-center">
                 {busy ? (
                   <>
-                    <span className="text-[15px] font-semibold text-ink">{task.capabilityId}</span>
-                    <span className="text-[13px] text-ink-soft">{PHASE_LABEL[task.phase]}</span>
+                    <span className="font-mono text-[13px] font-semibold text-foreground">{task.capabilityId}</span>
+                    <span className="text-[13px] text-muted">{PHASE_LABEL[task.phase]}</span>
                   </>
                 ) : (
-                  <span className="text-[13px] text-ink-soft">Empty slot</span>
+                  <span className="text-[13px] text-muted">Empty slot</span>
                 )}
               </figcaption>
             </figure>
@@ -88,7 +88,7 @@ export function NestBowls({
         })}
       </div>
 
-      <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-ink-soft">
+      <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-muted">
         Each bowl is one execution slot. When a task settles or is cancelled, its input file is
         deleted from the machine.
       </p>

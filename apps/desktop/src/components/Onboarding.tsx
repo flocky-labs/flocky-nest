@@ -15,9 +15,9 @@ interface Props {
 }
 
 const inputClass =
-  'w-full border-b-2 border-ink/20 bg-transparent pt-1 pb-2 text-[17px] text-ink placeholder:text-ink/35 transition-colors focus:border-moss focus:outline-none';
-const labelClass = 'mb-1.5 block text-sm font-medium text-ink-soft';
-const stepClass = 'font-display text-[2rem] leading-[0.9] font-medium text-moss';
+  'w-full rounded-md border-[1.5px] border-edge bg-background px-3 py-2 text-[16px] text-foreground placeholder:text-muted-half transition-colors focus:border-accent-strong';
+const labelClass = 'mb-1.5 block font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted';
+const stepClass = 'mt-1 font-mono text-[13px] font-semibold tracking-[0.12em] text-muted';
 
 type Phase = 'form' | 'provisioning' | 'connecting' | 'done';
 
@@ -65,20 +65,20 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
 
   return (
     <section aria-labelledby="onboarding-heading">
-      <h2 id="onboarding-heading" className="font-display text-2xl">
+      <h2 id="onboarding-heading" className="text-2xl font-bold tracking-tight">
         Get started with Nesty
       </h2>
-      <p className="mt-2 max-w-[58ch] text-sm leading-relaxed text-ink-soft">
+      <p className="mt-2 max-w-[58ch] text-sm leading-relaxed text-muted">
         Three steps: grab an API key from the Flocky web console, let Nesty register this machine
         as a nest, then connect straight to the hub. No open ports or public IP required.
       </p>
 
       <ol className="mt-7 space-y-8">
         <li className="grid grid-cols-[2.2rem_1fr] gap-x-3">
-          <span className={stepClass} aria-hidden="true">1</span>
+          <span className={stepClass} aria-hidden="true">01</span>
           <div>
-            <h3 className="font-semibold text-ink">Enter your API key</h3>
-            <p className="mt-1 max-w-[48ch] text-sm leading-relaxed text-ink-soft">
+            <h3 className="font-semibold text-foreground">Enter your API key</h3>
+            <p className="mt-1 max-w-[48ch] text-sm leading-relaxed text-muted">
               Create a key with the <span className="font-mono text-[13px]">nest:provision</span>{' '}
               scope in the Flocky web console (API keys section). The key starts with{' '}
               <span className="font-mono text-[13px]">fk_</span>.
@@ -125,7 +125,7 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
                   placeholder="wss://nest.flocky.nolanle.dev/nest/ws"
                   className={inputClass}
                 />
-                <p className="mt-1 text-[12px] text-ink-soft">
+                <p className="mt-1 text-[12px] text-muted">
                   Defaults to the official hub; only change it when running a local hub.
                 </p>
               </div>
@@ -133,7 +133,7 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
                 {error ? (
                   <p
                     role="alert"
-                    className="mb-4 max-w-[52ch] rounded-2xl border border-clay/40 bg-clay/10 px-4 py-3 text-sm text-clay"
+                    className="mb-4 max-w-[52ch] rounded-md border-[1.5px] border-danger bg-danger-soft px-4 py-3 text-sm text-danger"
                   >
                     {error}
                   </p>
@@ -141,7 +141,7 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
                 <button
                   type="submit"
                   disabled={working}
-                  className="rounded-full bg-ink px-6 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-moss disabled:cursor-progress disabled:opacity-60"
+                  className="rounded-md border-2 border-foreground bg-foreground px-[18px] py-3 font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-background shadow-offset transition-colors hover:bg-surface hover:text-foreground disabled:cursor-progress disabled:opacity-60"
                 >
                   {phase === 'provisioning'
                     ? 'Registering nest…'
@@ -149,7 +149,7 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
                       ? 'Connecting to hub…'
                       : 'Register nest and connect'}
                 </button>
-                <p className="mt-3 text-[13px] text-ink-soft">
+                <p className="mt-3 text-[13px] text-muted">
                   The API key is used once to obtain a device token and is never stored.
                 </p>
               </div>
@@ -157,10 +157,10 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
           </div>
         </li>
         <li className="grid grid-cols-[2.2rem_1fr] gap-x-3">
-          <span className={`${stepClass} text-ink/25`} aria-hidden="true">2</span>
+          <span className={`${stepClass} text-muted-half`} aria-hidden="true">02</span>
           <div>
-            <h3 className="font-semibold text-ink/50">Nesty registers this machine</h3>
-            <p className="mt-1 max-w-[48ch] text-sm leading-relaxed text-ink-soft/70">
+            <h3 className="font-semibold text-muted">Nesty registers this machine</h3>
+            <p className="mt-1 max-w-[48ch] text-sm leading-relaxed text-muted">
               The hardware manifest plus the enabled capability list are sent to the hub; the hub
               returns a device token{' '}
               <span className="font-mono text-[13px]">fkn_</span>. Without a keychain on the
@@ -170,10 +170,10 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
           </div>
         </li>
         <li className="grid grid-cols-[2.2rem_1fr] gap-x-3">
-          <span className={`${stepClass} text-ink/25`} aria-hidden="true">3</span>
+          <span className={`${stepClass} text-muted-half`} aria-hidden="true">03</span>
           <div>
-            <h3 className="font-semibold text-ink/50">Run</h3>
-            <p className="mt-1 max-w-[48ch] text-sm leading-relaxed text-ink-soft/70">
+            <h3 className="font-semibold text-muted">Run</h3>
+            <p className="mt-1 max-w-[48ch] text-sm leading-relaxed text-muted">
               Nesty opens a WSS connection to {hubUrl}, receives offers and runs tasks right on
               this machine. The main screen shows the nest bowls, the task feed and credits.
             </p>
@@ -181,13 +181,13 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
         </li>
       </ol>
 
-      <p className="mt-6 text-[13px] text-ink-soft">
+      <p className="mt-6 text-[13px] text-muted">
         Already have a device token{' '}
         <span className="font-mono text-[13px]">fkn_</span>?{' '}
         <button
           type="button"
           onClick={onAdvanced}
-          className="font-medium text-moss underline-offset-2 hover:underline"
+          className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-accent-strong underline-offset-2 hover:underline"
         >
           Connect manually
         </button>
