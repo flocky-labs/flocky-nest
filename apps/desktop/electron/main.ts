@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, nativeImage, safeStorage, Menu, Tray } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, nativeTheme, safeStorage, Menu, Tray } from 'electron';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -406,6 +406,7 @@ function registerIpc(): void {
   });
 
   ipcMain.handle('nesty:get-version', () => app.getVersion());
+  ipcMain.handle('nesty:get-theme', () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light'));
 }
 
 /**
@@ -462,7 +463,7 @@ function createWindow(): void {
     minWidth: 980,
     minHeight: 720,
     title: 'Nesty',
-    backgroundColor: '#ece5d2',
+    backgroundColor: '#e8e9e2',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -471,7 +472,18 @@ function createWindow(): void {
       sandbox: true,
     },
   });
-  win.once('ready-to-show', () => win?.show());
+  // Flight Deck theming (brand kit v2 #60): themeSource stays on "system";
+  // the renderer mirrors nativeTheme via the nesty:theme push — html
+  // [data-theme] is the single switch for the token layers.
+  nativeTheme.themeSource = 'system';
+  const pushTheme = () => {
+    win?.webContents.send('nesty:theme', nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
+  };
+  win.once('ready-to-show', () => {
+    win?.show();
+    pushTheme();
+  });
+  nativeTheme.on('updated', pushTheme);
   // Đóng cửa sổ = thu về tray (tray vẫn giữ trạng thái kết nối); thoát hẳn
   // qua menu tray hoặc Cmd/Ctrl+Q (before-quit đặt quitting).
   win.on('close', (event) => {

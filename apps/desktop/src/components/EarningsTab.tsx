@@ -28,10 +28,10 @@ function fmt(n: number): string {
 
 function KpiTile({ label, sub, children }: { label: string; sub: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-ink/15 bg-paper-deep/50 p-4">
-      <p className="text-[13px] font-medium text-ink-soft">{label}</p>
+    <div className="rounded-lg border-[1.5px] border-edge bg-well p-4">
+      <p className="mono-overline text-muted">{label}</p>
       {children}
-      <p className="mt-1 text-xs text-ink-soft">{sub}</p>
+      <p className="mt-1 font-mono text-[11px] tabular-nums text-muted">{sub}</p>
     </div>
   );
 }
@@ -54,22 +54,22 @@ function KpiRow({ report }: { report: EarningsReport }) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <KpiTile label="Total credits earned" sub={`Last 7 days · ${fmt(earned7d)}`}>
-        <p className="mt-2 font-display text-[1.9rem] leading-none font-medium text-ink tabular-nums">
+        <p className="mt-2 font-mono text-[1.9rem] leading-none font-medium tabular-nums text-foreground">
           {fmt(totals.earned_all_time)}
         </p>
       </KpiTile>
       <KpiTile label="Jobs completed" sub={`Last 7 days · ${fmt(jobs7d)}`}>
-        <p className="mt-2 font-display text-[1.9rem] leading-none font-medium text-ink tabular-nums">
+        <p className="mt-2 font-mono text-[1.9rem] leading-none font-medium tabular-nums text-foreground">
           {fmt(totals.jobs_completed)}
         </p>
       </KpiTile>
       <KpiTile label="Avg credits / job" sub="Net, all time">
-        <p className="mt-2 font-display text-[1.9rem] leading-none font-medium text-ink tabular-nums">
+        <p className="mt-2 font-mono text-[1.9rem] leading-none font-medium tabular-nums text-foreground">
           {avg.toFixed(1)}
         </p>
       </KpiTile>
       <KpiTile label="Pipeline split" sub="P1 Background removal · P2 Upscale">
-        <p className="mt-2 font-display text-[1.35rem] leading-none font-medium text-ink tabular-nums">
+        <p className="mt-2 font-mono text-[1.35rem] leading-none font-medium tabular-nums text-foreground">
           {p1Pct}% · {p2Pct}%
         </p>
         <div
@@ -140,11 +140,11 @@ function EarningsChart({ daily }: { daily: EarningsReport['daily'] }) {
 
   return (
     <section aria-labelledby="earnings-chart-heading" className="mt-10">
-      <h2 id="earnings-chart-heading" className="font-display text-2xl">
+      <h2 id="earnings-chart-heading" className="text-2xl font-bold tracking-tight">
         Credits earned — last 14 days
       </h2>
-      <p className="mt-1 text-sm text-ink-soft">Stacked by pipeline · net credits · Today in progress</p>
-      <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-ink-soft">
+      <p className="mt-1 text-sm text-muted">Stacked by pipeline · net credits · Today in progress</p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
         <span className="flex items-center gap-1.5">
           <span aria-hidden="true" className="inline-block size-2.5 rounded-sm bg-p1" />
           P1 Background removal
@@ -166,8 +166,8 @@ function EarningsChart({ daily }: { daily: EarningsReport['daily'] }) {
           >
             {gridlines.map((g) => (
               <g key={g}>
-                <line x1={PAD_L} x2={CHART_W - PAD_R} y1={yOf(g)} y2={yOf(g)} className="stroke-ink/12" strokeWidth="1" />
-                <text x={PAD_L - 6} y={yOf(g) + 3.5} textAnchor="end" className="fill-ink-soft text-[11px]">
+                <line x1={PAD_L} x2={CHART_W - PAD_R} y1={yOf(g)} y2={yOf(g)} className="stroke-edge" strokeWidth="1" />
+                <text x={PAD_L - 6} y={yOf(g) + 3.5} textAnchor="end" className="fill-muted font-mono text-[10px] tabular-nums">
                   {g}
                 </text>
               </g>
@@ -186,7 +186,7 @@ function EarningsChart({ daily }: { daily: EarningsReport['daily'] }) {
                       opacity={isToday ? 0.55 : 1}
                     />
                   ) : (
-                    <rect x={x} y={PAD_T + innerH - 2} width={barW} height={2} className="fill-ink/15" />
+                    <rect x={x} y={PAD_T + innerH - 2} width={barW} height={2} className="fill-edge" />
                   )}
                   {/* vùng hover trong suốt — trọn cột ngày, cao hơn cả bar */}
                   <rect
@@ -202,7 +202,7 @@ function EarningsChart({ daily }: { daily: EarningsReport['daily'] }) {
                       x={x + barW / 2}
                       y={CHART_H - 6}
                       textAnchor="middle"
-                      className={isToday ? 'fill-moss text-[11px] font-semibold' : 'fill-ink-soft text-[11px]'}
+                      className={isToday ? 'fill-foreground font-mono text-[10px] font-semibold tabular-nums' : 'fill-muted font-mono text-[10px] tabular-nums'}
                     >
                       {dayLabel(day.date)}
                     </text>
@@ -218,14 +218,14 @@ function EarningsChart({ daily }: { daily: EarningsReport['daily'] }) {
                   x2={xOf(peakIndex) + barW / 2}
                   y1={yOf(peakValue) - 4}
                   y2={yOf(peakValue) - 10}
-                  className="stroke-ink-soft"
+                  className="stroke-muted"
                   strokeWidth="1"
                 />
                 <text
                   x={xOf(peakIndex) + barW / 2}
                   y={yOf(peakValue) - 14}
                   textAnchor="middle"
-                  className="fill-ink-soft text-[11px] font-semibold"
+                  className="fill-muted font-mono text-[10px] font-semibold tabular-nums"
                 >
                   Peak {fmt(peakValue)}
                 </text>
@@ -235,7 +235,7 @@ function EarningsChart({ daily }: { daily: EarningsReport['daily'] }) {
 
           {hover !== null && hovered ? (
             <div
-              className="pointer-events-none absolute top-1 rounded-lg bg-ink px-2.5 py-1.5 text-xs text-paper-deep tabular-nums"
+              className="pointer-events-none absolute top-1 rounded-sm border border-face-edge bg-face px-2.5 py-1.5 font-mono text-[11px] text-face-fg tabular-nums"
               style={{
                 left: `${((xOf(hover) + barW / 2) / CHART_W) * 100}%`,
                 transform: 'translateX(-50%)',
@@ -272,16 +272,16 @@ function JobHistory() {
   // aggregate. Render empty state; bảng thật đợi hub thêm GET /nests/me/jobs.
   return (
     <section aria-labelledby="earnings-history-heading" className="mt-10">
-      <h2 id="earnings-history-heading" className="font-display text-2xl">
+      <h2 id="earnings-history-heading" className="text-2xl font-bold tracking-tight">
         Job history
       </h2>
-      <p className="mt-1 text-sm text-ink-soft">
+      <p className="mt-1 text-sm text-muted">
         Today · credits are net of the 20% platform fee · failed jobs earn 0
       </p>
-      <div className="mt-3 overflow-hidden rounded-xl border border-ink/15">
+      <div className="mt-3 overflow-hidden rounded-lg border-[1.5px] border-edge">
         <table className="w-full border-collapse text-sm">
           <thead>
-            <tr className="bg-paper-deep/60 text-left text-[11px] tracking-wide text-ink-soft uppercase">
+            <tr className="bg-well text-left mono-overline text-muted">
               <th scope="col" className="px-4 py-2.5 font-medium">Time</th>
               <th scope="col" className="px-4 py-2.5 font-medium">Pipeline</th>
               <th scope="col" className="px-4 py-2.5 font-medium">Job</th>
@@ -291,7 +291,7 @@ function JobHistory() {
           </thead>
           <tbody>
             <tr>
-              <td colSpan={5} className="px-4 py-6 text-center text-ink-soft">
+              <td colSpan={5} className="px-4 py-6 text-center text-muted">
                 No jobs yet.
               </td>
             </tr>
@@ -306,15 +306,15 @@ function JobHistory() {
 
 function PayoutCard({ report }: { report: EarningsReport }) {
   return (
-    <aside aria-labelledby="earnings-payout-heading" className="mt-10 rounded-xl border border-ink/15 bg-paper-deep/50 p-5">
-      <h2 id="earnings-payout-heading" className="text-[13px] font-medium text-ink-soft">
+    <aside aria-labelledby="earnings-payout-heading" className="mt-10 rounded-lg border-[1.5px] border-edge bg-well p-5">
+      <h2 id="earnings-payout-heading" className="mono-overline text-muted">
         Payout balance
       </h2>
-      <p className="mt-2 font-display text-[2.2rem] leading-none font-medium text-ink tabular-nums">
+      <p className="mt-2 font-mono text-[2.2rem] leading-none font-medium tabular-nums text-foreground">
         {fmt(report.balance.available)}
-        <span className="ml-2 align-middle font-sans text-sm font-normal text-ink-soft">credits</span>
+        <span className="ml-2 align-middle font-sans text-sm font-normal text-muted">credits</span>
       </p>
-      <p className="mt-3 max-w-[44ch] text-[13px] leading-relaxed text-ink-soft">
+      <p className="mt-3 max-w-[44ch] text-[13px] leading-relaxed text-muted">
         Payouts aren't available yet — the withdrawal mechanism is being finalised. Your balance carries over.
       </p>
     </aside>
@@ -354,17 +354,17 @@ export function EarningsTab({ connected }: { connected: boolean }) {
 
   return (
     <div className="mt-10 max-w-[960px]">
-      <h1 className="font-display text-[1.6rem] leading-tight font-medium">Earnings</h1>
-      <p className="mt-1 text-sm text-ink-soft">
+      <h1 className="text-[1.6rem] leading-tight font-bold tracking-tight">Earnings</h1>
+      <p className="mt-1 text-sm text-muted">
         What your Nest earned from pipeline jobs · net of the 20% platform fee
       </p>
 
       {result && !result.ok && result.error ? (
-        <p role="alert" className="mt-5 rounded-2xl border border-clay/40 bg-clay/10 px-4 py-3 text-sm text-clay">
+        <p role="alert" className="mt-5 rounded-md border-[1.5px] border-danger bg-danger-soft px-4 py-3 text-sm text-danger">
           {result.error}
         </p>
       ) : null}
-      {loading ? <p className="mt-6 text-sm text-ink-soft">Loading…</p> : null}
+      {loading ? <p className="mt-6 text-sm text-muted">Loading…</p> : null}
 
       {report ? (
         <>

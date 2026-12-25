@@ -1,5 +1,8 @@
 import type { ClientSnapshot, LogEntry, ProvisionResult } from '@nesty/nest-client';
 
+/** Brand kit v2 theming switch — giá trị của html[data-theme]. */
+export type ThemeName = 'light' | 'dark';
+
 export interface ProviderInfo {
   id: string;
   label: string;
@@ -108,4 +111,8 @@ export interface NestyBridge {
   getEarnings(): Promise<EarningsResult>;
   /** Version ứng dụng (app.getVersion()) — badge + footer dùng, hết hardcode. */
   getAppVersion(): Promise<string>;
+  /** Theme hiện tại theo nativeTheme ('light' | 'dark') — bootstrap 1 lần. */
+  getTheme(): Promise<ThemeName>;
+  /** Push mỗi khi nativeTheme.updated — renderer set html[data-theme]. */
+  onThemeChanged(listener: (theme: ThemeName) => void): () => void;
 }

@@ -1,26 +1,117 @@
 @import 'tailwindcss';
 
-@theme {
-  --color-paper: #ece5d2;
-  --color-paper-deep: #e2d8c0;
-  --color-ink: #12231f;
-  --color-ink-soft: #43554d;
-  --color-moss: #245347;
-  --color-moss-deep: #173a32;
-  --color-reed: #7f8b6a;
-  --color-amber: #cf8a2c;
-  --color-clay: #b94a2e;
-  --color-mist: #9dbfb4;
+/*
+ * Flight Deck primitives — copied from the brand kit v2 tokens.css
+ * (redesign/brand-v2-flight-deck, Redmine #60). Values only, no --color-*
+ * layer here: the @theme inline block below maps the utility namespace onto
+ * these vars so utilities follow the theme attribute (Tailwind v4).
+ *
+ * The FACE group is fixed hardware — identical in light and dark; the
+ * instrument face does not re-theme.
+ */
+:root {
+  /* PRIMITIVES — FLIGHT DECK LIGHT ("daylight workshop"): bone surfaces,
+     graphite ink, one signal orange, LED state colours. Contrast on bone
+     #e8e9e2: ink 14.2:1 · muted 5.0:1 · accent-strong 4.8:1 · success 5.4:1 ·
+     alarm 4.6:1 · amber-strong 5.4:1. Raw accent 3.0:1 and amber 2.0:1 on
+     bone → large text / non-text use only. */
+  --fl-bg: #e8e9e2;             /* Bone — light surface */
+  --fl-surface: #f5f5ef;        /* Panel — raised cards */
+  --fl-well: #edeee6;           /* Well — recessed: rails, footer strips, plate fills */
+  --fl-fg: #1a1b16;             /* Graphite ink — primary text (14.2:1) */
+  --fl-fg-muted: #5f6455;       /* Muted text (5.0:1) */
+  --fl-edge: #c9cbc0;           /* Hairline — dividers, component borders */
+  --fl-accent: #f04a12;         /* Signal — the only action colour */
+  --fl-accent-strong: #b83709;  /* Signal for small text + hover on light */
+  --fl-accent-soft: #fae3d7;    /* Signal tint background */
+  --fl-on-accent: #ffffff;      /* On signal fills: non-text or >=AA-large only */
+  --fl-on-soft: #8a2f0a;        /* Text on accent-soft tint */
+  --fl-danger: #c62b1f;         /* Alarm red — errors, destructive */
+  --fl-danger-soft: #f7e1dc;    /* Error tint background */
+  --fl-success: #0f6b3c;        /* LED green as text */
+  --fl-success-soft: #dae8dc;   /* Success tint background */
+  --fl-success-line: #b2d4bf;   /* Success tint borders */
+  --fl-led-deep: #17864f;       /* LED green borders/ticks on light (non-text) */
+  --fl-amber: #db9a00;          /* Standby amber — dots and borders; glow on the face only */
+  --fl-amber-strong: #7a5600;   /* Amber as text on light */
+  --fl-shadow: rgba(26, 27, 22, 0.16);  /* Offset shadows: 4px 4px 0 / 7px 7px 0 — never blur */
+  --fl-scrim: rgba(26, 27, 22, 0.55);
+
+  /* FIXED — HARDWARE FACE. Identical in light and dark. */
+  --fl-face: #0e100b;           /* Face black — instrument panel, terminal wells, titlebar */
+  --fl-face-edge: #2d3127;      /* Face hairline — inner borders on the face */
+  --fl-face-fg: #e9ebe0;        /* Face primary text (15.8:1 on face) */
+  --fl-face-muted: #8e9483;     /* Face secondary text (6.1:1) */
+  --fl-led: #3ac97a;            /* Bright LED on face — live dots, meters, glow */
+}
+
+:root[data-theme='dark'] {
+  /* PRIMITIVES — FLIGHT DECK DARK (Graphite): the face block above never
+     changes; dark surface stays lighter than the face so panels still read
+     as the device. */
+  --fl-bg: #121410;             /* Graphite — dark surface */
+  --fl-surface: #1a1d18;
+  --fl-well: #161913;
+  --fl-fg: #e8eadf;
+  --fl-fg-muted: #9aa291;
+  --fl-edge: #353a30;
+  --fl-accent: #ff6a38;         /* Signal bright — interactive on dark */
+  --fl-accent-strong: #ff8750;  /* hover / pressed on dark */
+  --fl-accent-soft: #4e2a17;
+  --fl-on-accent: #0e100b;      /* ink on Signal bright */
+  --fl-on-soft: #ffb48f;
+  --fl-danger: #ff7a6e;
+  --fl-danger-soft: #4e201a;
+  --fl-success: #43cf84;
+  --fl-success-soft: #244832;
+  --fl-success-line: #2a6443;
+  --fl-led-deep: #43cf84;
+  --fl-amber: #ffc24d;          /* doubles as text-safe amber on dark */
+  --fl-amber-strong: #ffc24d;
+  --fl-shadow: rgba(0, 0, 0, 0.5);
+  --fl-scrim: rgba(0, 0, 0, 0.62);
+}
+
+/* Utility namespace → primitives (inline so utilities follow the theme vars) */
+@theme inline {
+  --color-background: var(--fl-bg);
+  --color-surface: var(--fl-surface);
+  --color-well: var(--fl-well);
+  --color-foreground: var(--fl-fg);
+  --color-muted: var(--fl-fg-muted);
+  --color-muted-half: color-mix(in srgb, var(--fl-fg-muted) 60%, transparent);
+  --color-edge: var(--fl-edge);
+  --color-accent: var(--fl-accent);
+  --color-accent-strong: var(--fl-accent-strong);
+  --color-accent-soft: var(--fl-accent-soft);
+  --color-on-accent: var(--fl-on-accent);
+  --color-on-soft: var(--fl-on-soft);
+  --color-danger: var(--fl-danger);
+  --color-danger-soft: var(--fl-danger-soft);
+  --color-success: var(--fl-success);
+  --color-success-soft: var(--fl-success-soft);
+  --color-success-line: var(--fl-success-line);
+  --color-led-deep: var(--fl-led-deep);
+  --color-amber: var(--fl-amber);
+  --color-amber-strong: var(--fl-amber-strong);
+  --color-led: var(--fl-led);
+  --color-face: var(--fl-face);
+  --color-face-edge: var(--fl-face-edge);
+  --color-face-fg: var(--fl-face-fg);
+  --color-face-muted: var(--fl-face-muted);
+  --color-shadow: var(--fl-shadow);
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 14px;
+  --font-sans: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Earnings tab (UI spec §2.1): màu series cố định theo pipeline — P1 indigo,
      P2 cyan — không đổi theo brand kit (spec: "colors fixed to pipelines"). */
   --color-p1: #5f63e0;
   --color-p2: #40c4e8;
-  --color-success: #167c3d;
-  --color-danger: #b42318;
-
-  --font-sans: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Newsreader Variable', 'Newsreader', Georgia, 'Times New Roman', serif;
 }
 
 @layer base {
@@ -28,38 +119,53 @@
     color-scheme: light;
   }
 
+  html[data-theme='dark'] {
+    color-scheme: dark;
+  }
+
   body {
     margin: 0;
     min-height: 100%;
-    background-color: var(--color-paper);
-    color: var(--color-ink);
+    background-color: var(--color-background);
+    color: var(--color-foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
 
   ::selection {
-    background: var(--color-amber);
-    color: var(--color-ink);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-moss);
-    outline-offset: 3px;
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
   }
 }
 
-/* Nền giấy có hạt mịn + hai vệt màu rất nhạt — không dùng gradient làm trang trí chính. */
-.paper-field {
-  background-image:
-    radial-gradient(rgba(18, 35, 31, 0.055) 0.6px, transparent 0.6px),
-    radial-gradient(1100px 760px at 88% -12%, rgba(157, 191, 180, 0.38), transparent 62%),
-    radial-gradient(900px 680px at -12% 112%, rgba(207, 138, 44, 0.16), transparent 56%);
-  background-size:
-    5px 5px,
-    100% 100%,
-    100% 100%;
-  background-attachment: fixed;
+/* Dot-grid motif (kit foundations §7): recessed, empty-state backdrop only.
+   Replaces the old decorative colour gradients. */
+.dot-grid {
+  background-color: var(--color-well);
+  background-image: radial-gradient(var(--color-edge) 1px, transparent 1.2px);
+  background-size: 12px 12px;
+}
+
+.mono-overline {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.mono-micro {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .egg-busy {
@@ -82,7 +188,7 @@
 
 .log-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(236, 229, 210, 0.28) transparent;
+  scrollbar-color: var(--color-face-edge) transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

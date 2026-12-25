@@ -155,6 +155,15 @@ function createDemoBridge(): NestyBridge {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    async getTheme() {
+      return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    },
+    onThemeChanged(listener) {
+      const mq = matchMedia('(prefers-color-scheme: dark)');
+      const wrapped = () => listener(mq.matches ? 'dark' : 'light');
+      mq.addEventListener('change', wrapped);
+      return () => mq.removeEventListener('change', wrapped);
+    },
     async connect(request: ConnectRequest) {
       await new Promise((resolve) => setTimeout(resolve, 350));
       const capabilities = request.enabledProviders
