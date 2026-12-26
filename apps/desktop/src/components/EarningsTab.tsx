@@ -1,24 +1,30 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getBridge } from '../bridge.js';
-import type { EarningsReport, EarningsResult } from '../../shared/types.js';
+import { PipelineBgRemovalIconSmall, PipelineUpscaleIconSmall } from './PipelineIcons.js';
+import {
+  appendJobs,
+  capabilityJobLabel,
+  dayLabel,
+  jobTimeLabel,
+  seriesOf,
+  splitPercentages,
+  stackDay,
+} from '../lib/earnings.js';
+import type {
+  EarningsDaily,
+  EarningsReport,
+  EarningsResult,
+  NestJobRow,
+} from '../../shared/types.js';
 
 /**
  * Earnings tab (UI spec §6, copy deck §7.2 E01–E15 — mọi chuỗi hiển thị lấy
- * nguyên văn từ deck). Dữ liệu từ GET /nests/me/earnings qua bridge — AC13:
- * chỉ render số liệu ledger trả về, KHÔNG recompute phía client (trừ Avg
- * credits / job mà §6.1 định nghĩa là phép chia, và % split hiển thị).
- *
- * Gap đã biết (báo Alex/Max): hub chưa có per-job endpoint (bảng 6.3 render
- * empty state) và `daily` không mang split P1/P2 (tooltip/chart hiện total).
+ * nguyên văn từ deck). Wave 15: hub đã có `daily[].by_pipeline` + endpoint
+ * `GET /nests/me/jobs` — chart stack 2 segment (P1/P2) và bảng job history
+ * bind thật qua bridge. AC13: chỉ render số liệu ledger trả về, KHÔNG
+ * recompute phía client (trừ Avg credits / job mà §6.1 định nghĩa là phép
+ * chia, và % split hiển thị).
  */
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-function dayLabel(date: string): string {
-  const [, month, day] = date.split('-');
-  const monthIndex = Number(month) - 1;
-  return `${MONTHS[monthIndex] ?? month} ${Number(day)}`;
-}
 
 function fmt(n: number): string {
   return String(n);
@@ -37,19 +43,13 @@ function KpiTile({ label, sub, children }: { label: string; sub: string; childre
 }
 
 function KpiRow({ report }: { report: EarningsReport }) {
-  const { totals, by_pipeline: byPipeline } = report;
+  const { totals } = report;
   const earned7d = totals.earned_7d;
   const jobs7d = report.daily.slice(-7).reduce((sum, day) => sum + day.jobs, 0);
   const avg = totals.jobs_completed > 0 ? totals.earned_all_time / totals.jobs_completed : 0;
 
-  const p1 = byPipeline.find((row) => row.capability_id === 'bg_remove')?.earned ?? 0;
-  const p2 =
-    byPipeline
-      .filter((row) => row.capability_id === 'upscale_2x' || row.capability_id === 'upscale_4x')
-      .reduce((sum, row) => sum + row.earned, 0) ?? 0;
-  const splitTotal = p1 + p2;
-  const p1Pct = splitTotal > 0 ? Math.round((p1 / splitTotal) * 100) : 0;
-  const p2Pct = splitTotal > 0 ? 100 - p1Pct : 0;
+  // Cùng nhóm P1/P2 với chart (lib/earnings.ts) — một nguồn cho % split.
+  const { p1Pct, p2Pct } = splitPercentages(report);
 
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -109,14 +109,59 @@ function topRoundedRect(x: number, y: number, w: number, h: number, r: number): 
   ].join(' ');
 }
 
-function EarningsChart({ daily }: { daily: EarningsReport['daily'] }) {
+/** One stacked day: P1 sits on the baseline, P2 stacks on top of it. */
+function StackedBar({
+  x,
+  width,
+  p1,
+  p2,
+  niceMax,
+  innerH,
+  top,
+  faded,
+}: {
+  x: number;
+  width: number;
+  p1: number;
+  p2: number;
+  niceMax: number;
+  innerH: number;
+  top: number;
+  faded: boolean;
+}) {
+  const scale = (v: number) => (v / niceMax) * innerH;
+  const h1 = scale(p1);
+  const h2 = scale(p2);
+  const baseline = top + innerH;
+  return (
+    <g opacity={faded ? 0.55 : 1}>
+      {p1 > 0 ? (
+        p2 > 0 ? (
+          <rect x={x} y={baseline - h1} width={width} height={h1} className="fill-p1" />
+        ) : (
+          <path d={topRoundedRect(x, baseline - h1, width, h1, 3)} className="fill-p1" />
+        )
+      ) : null}
+      {p2 > 0 ? (
+        <path d={topRoundedRect(x, baseline - h1 - h2, width, h2, 3)} className="fill-p2" />
+      ) : null}
+    </g>
+  );
+}
+
+function EarningsChart({ daily }: { daily: EarningsDaily[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const days = useMemo(() => {
     // API zero-fill đủ 14 ngày — thiếu (hub cũ) thì pad đầu để luôn 14 cột.
     const slice = daily.slice(-DAYS);
     const padCount = DAYS - slice.length;
     if (padCount <= 0) return slice;
-    const pad = Array.from({ length: padCount }, () => ({ date: '', earned: 0, jobs: 0 }));
+    const pad: EarningsDaily[] = Array.from({ length: padCount }, () => ({
+      date: '',
+      earned: 0,
+      jobs: 0,
+      by_pipeline: [],
+    }));
     return [...pad, ...slice];
   }, [daily]);
 
@@ -136,6 +181,7 @@ function EarningsChart({ daily }: { daily: EarningsReport['daily'] }) {
   }, [niceMax]);
 
   const hovered = hover !== null ? days[hover] : null;
+  const hoveredSeries = hovered ? stackDay(hovered) : null;
   const takeaway = `Credits earned over the last 14 days: ${days.reduce((s, d) => s + d.earned, 0)} net credits across ${days.reduce((s, d) => s + d.jobs, 0)} jobs.`;
 
   return (
@@ -175,18 +221,23 @@ function EarningsChart({ daily }: { daily: EarningsReport['daily'] }) {
 
             {days.map((day, i) => {
               const isToday = i === DAYS - 1;
-              const barH = day.earned > 0 ? ((day.earned / niceMax) * innerH) : 0;
+              const series = stackDay(day);
               const x = xOf(i);
               return (
                 <g key={day.date || `pad-${i}`}>
                   {day.earned > 0 ? (
-                    <path
-                      d={topRoundedRect(x, yOf(day.earned), barW, barH, 3)}
-                      className="fill-p1"
-                      opacity={isToday ? 0.55 : 1}
+                    <StackedBar
+                      x={x}
+                      width={barW}
+                      p1={series.p1}
+                      p2={series.p2}
+                      niceMax={niceMax}
+                      innerH={innerH}
+                      top={PAD_T}
+                      faded={isToday}
                     />
                   ) : (
-                    <rect x={x} y={PAD_T + innerH - 2} width={barW} height={2} className="fill-edge" />
+                    <rect x={x} y={PAD_T + innerH - 2} width={barW} height={2} className="fill-edge" opacity={isToday ? 0.55 : 1} />
                   )}
                   {/* vùng hover trong suốt — trọn cột ngày, cao hơn cả bar */}
                   <rect
@@ -233,7 +284,7 @@ function EarningsChart({ daily }: { daily: EarningsReport['daily'] }) {
             ) : null}
           </svg>
 
-          {hover !== null && hovered ? (
+          {hover !== null && hovered && hoveredSeries ? (
             <div
               className="pointer-events-none absolute top-1 rounded-sm border border-face-edge bg-face px-2.5 py-1.5 font-mono text-[11px] text-face-fg tabular-nums"
               style={{
@@ -243,10 +294,10 @@ function EarningsChart({ daily }: { daily: EarningsReport['daily'] }) {
             >
               {hovered.date
                 ? hovered.jobs > 0
-                  // Gap API: daily không mang split P1/P2 — hiện total, bổ sung khi
-                  // hub thêm by_pipeline vào daily (PR flocky-api riêng, Max gate).
-                  ? `${dayLabel(hovered.date)} · Total ${fmt(hovered.earned)}`
-                  : `${dayLabel(hovered.date)} · Total 0 · No jobs`
+                  // E09 verbatim: `Dec {d} · P1 {n} · P2 {n} · Total {n}` —
+                  // Total luôn từ `day.earned` (ledger truth, AC13).
+                  ? `${dayLabel(hovered.date)} · P1 ${fmt(hoveredSeries.p1)} · P2 ${fmt(hoveredSeries.p2)} · Total ${fmt(hovered.earned)}`
+                  : `${dayLabel(hovered.date)} · P1 ${fmt(hoveredSeries.p1)} · P2 ${fmt(hoveredSeries.p2)} · Total ${fmt(hovered.earned)} · No jobs`
                 : 'No data'}
             </div>
           ) : null}
@@ -255,11 +306,15 @@ function EarningsChart({ daily }: { daily: EarningsReport['daily'] }) {
 
       {/* AC13: số liệu chart phải nằm trong element thật, không chỉ tooltip. */}
       <ul className="sr-only">
-        {days.map((day) => (
-          <li key={`sr-${day.date || 'pad'}`}>
-            {day.date ? `${dayLabel(day.date)}: ${fmt(day.earned)} net credits, ${fmt(day.jobs)} jobs` : 'no data'}
-          </li>
-        ))}
+        {days.map((day, i) => {
+          if (!day.date) return <li key={`sr-pad-${i}`}>no data</li>;
+          const series = stackDay(day);
+          return (
+            <li key={`sr-${day.date}`}>
+              {`${dayLabel(day.date)}: P1 ${fmt(series.p1)}, P2 ${fmt(series.p2)}, ${fmt(day.earned)} net credits, ${fmt(day.jobs)} jobs`}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -267,9 +322,145 @@ function EarningsChart({ daily }: { daily: EarningsReport['daily'] }) {
 
 /* ------------------------------------------------------------- job history */
 
-function JobHistory() {
-  // Gap API (AC14): hub chưa có per-job endpoint — GET /nests/me/earnings chỉ có
-  // aggregate. Render empty state; bảng thật đợi hub thêm GET /nests/me/jobs.
+const CHIP_BASE = 'inline-flex items-center gap-1.5 rounded border px-1.5 py-0.5 font-mono text-[11px] leading-none';
+/** Status chip per web spec §4.2: dot 7px; success Done, amber Running pulsing. */
+const STATUS_CHIP: Record<NestJobRow['state'], { label: string; dot: string; box: string }> = {
+  queued: { label: 'Queued', dot: 'bg-muted', box: 'border-edge text-muted' }, // C04
+  running: {
+    label: 'Running on a Flocky Nest…', // C05 — single … char
+    dot: 'bg-amber fl-dot-pulse',
+    box: 'border-amber text-amber-strong',
+  },
+  done: { label: 'Done', dot: 'bg-led-deep', box: 'border-led-deep text-success' }, // E13
+  failed: { label: 'Failed', dot: 'bg-danger', box: 'border-danger text-danger' }, // E13
+};
+
+function StatusChip({ state }: { state: NestJobRow['state'] }) {
+  const chip = STATUS_CHIP[state];
+  return (
+    <span className={`${CHIP_BASE} ${chip.box}`}>
+      <span aria-hidden="true" className={`inline-block size-[7px] rounded-full ${chip.dot}`} />
+      {chip.label}
+    </span>
+  );
+}
+
+function PipelineCell({ capabilityId }: { capabilityId: string }) {
+  const series = seriesOf(capabilityId);
+  if (series === 'p1') {
+    return (
+      <span className="flex items-center gap-1.5 text-p1">
+        <PipelineBgRemovalIconSmall className="size-4 shrink-0" />
+        <span className="font-mono text-[11px] font-semibold tabular-nums">P1</span>
+      </span>
+    );
+  }
+  if (series === 'p2') {
+    return (
+      <span className="flex items-center gap-1.5 text-p2">
+        <PipelineUpscaleIconSmall className="size-4 shrink-0" />
+        <span className="font-mono text-[11px] font-semibold tabular-nums">P2</span>
+      </span>
+    );
+  }
+  // Unknown capability — hiển thị raw id, không tự gán nhãn P1/P2.
+  return <span className="font-mono text-[11px] text-muted">{capabilityId}</span>;
+}
+
+function JobRow({ job, now }: { job: NestJobRow; now: number }) {
+  const inFlight = job.state === 'queued' || job.state === 'running';
+  // Credits (net): failed → 0 (muted); in-flight → chưa chốt, để placeholder;
+  // done → reward_credits nguyên văn từ ledger.
+  const credits = job.state === 'failed' ? '0' : inFlight ? '—' : fmt(job.reward_credits);
+  return (
+    <tr className="border-t border-edge">
+      <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[12px] tabular-nums text-foreground">
+        {jobTimeLabel(job.settled_at_ms ?? job.created_at_ms, now)}
+      </td>
+      <td className="px-3 py-2.5">
+        <PipelineCell capabilityId={job.capability_id} />
+      </td>
+      <td className="px-3 py-2.5">
+        <span className="block truncate text-[13px] font-medium text-foreground">{capabilityJobLabel(job.capability_id)}</span>
+        <span className="block truncate text-[12px] text-muted" title={job.title}>
+          {job.title}
+        </span>
+      </td>
+      <td
+        className={`whitespace-nowrap px-3 py-2.5 text-right font-mono text-[12px] tabular-nums ${
+          job.state === 'failed' || inFlight ? 'text-muted' : 'text-foreground'
+        }`}
+      >
+        {credits}
+      </td>
+      <td className="whitespace-nowrap px-3 py-2.5">
+        <StatusChip state={job.state} />
+      </td>
+    </tr>
+  );
+}
+
+function JobHistory({ connected }: { connected: boolean }) {
+  const bridge = useMemo(() => getBridge(), []);
+  const [rows, setRows] = useState<NestJobRow[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError(null);
+    setRows([]);
+    setCursor(null);
+    bridge
+      .getJobs(null)
+      .then((res) => {
+        if (!alive) return;
+        if (res.ok && res.page) {
+          setRows(res.page.jobs);
+          setCursor(res.page.next_cursor);
+          setNow(Date.now());
+        } else {
+          setError(res.error ?? 'Could not reach the hub.');
+        }
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setError('Could not reach the hub.');
+        setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [bridge, connected]);
+
+  const loadMore = () => {
+    if (!cursor || loadingMore) return;
+    setLoadingMore(true);
+    bridge
+      .getJobs(cursor)
+      .then((res) => {
+        if (!res.ok || !res.page) {
+          setError(res.error ?? 'Could not reach the hub.');
+        } else {
+          const page = res.page;
+          setRows((current) => appendJobs(current, page));
+          setCursor(page.next_cursor);
+          setNow(Date.now());
+          setError(null);
+        }
+        setLoadingMore(false);
+      })
+      .catch(() => {
+        setError('Could not reach the hub.');
+        setLoadingMore(false);
+      });
+  };
+
   return (
     <section aria-labelledby="earnings-history-heading" className="mt-10">
       <h2 id="earnings-history-heading" className="text-2xl font-bold tracking-tight">
@@ -278,26 +469,58 @@ function JobHistory() {
       <p className="mt-1 text-sm text-muted">
         Today · credits are net of the 20% platform fee · failed jobs earn 0
       </p>
+      {error ? (
+        <p role="alert" className="mt-3 rounded-md border-[1.5px] border-danger bg-danger-soft px-4 py-3 text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+      {/* table-fixed: cột Status được dành sẵn chỗ cho chip `Running on a
+          Flocky Nest…` (C05) — Job co lại, title tự truncate. */}
       <div className="mt-3 overflow-hidden rounded-lg border-[1.5px] border-edge">
-        <table className="w-full border-collapse text-sm">
+        <table className="w-full table-fixed border-collapse text-sm">
           <thead>
             <tr className="bg-well text-left mono-overline text-muted">
-              <th scope="col" className="px-4 py-2.5 font-medium">Time</th>
-              <th scope="col" className="px-4 py-2.5 font-medium">Pipeline</th>
-              <th scope="col" className="px-4 py-2.5 font-medium">Job</th>
-              <th scope="col" className="px-4 py-2.5 text-right font-medium">Credits (net)</th>
-              <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
+              <th scope="col" className="w-[112px] px-3 py-2.5 font-medium">Time</th>
+              <th scope="col" className="w-[76px] px-3 py-2.5 font-medium">Pipeline</th>
+              <th scope="col" className="px-3 py-2.5 font-medium">Job</th>
+              <th scope="col" className="w-[88px] px-3 py-2.5 text-right font-medium">Credits (net)</th>
+              <th scope="col" className="w-[220px] px-3 py-2.5 font-medium">Status</th>
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <td colSpan={5} className="px-4 py-6 text-center text-muted">
-                No jobs yet.
-              </td>
-            </tr>
+            {loading ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-6 text-center text-muted">
+                  Loading…
+                </td>
+              </tr>
+            ) : rows.length === 0 && !error ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-6 text-center text-muted">
+                  No jobs yet.
+                </td>
+              </tr>
+            ) : (
+              rows.map((job) => <JobRow key={job.task_id} job={job} now={now} />)
+            )}
           </tbody>
         </table>
       </div>
+      {cursor && !loading && !error ? (
+        <div className="mt-3 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={loadMore}
+            disabled={loadingMore}
+            className="rounded-md border-[1.5px] border-edge px-3 py-1.5 font-mono text-[12px] font-medium text-foreground hover:bg-well disabled:opacity-50"
+          >
+            {loadingMore ? 'Loading…' : 'Load more'}
+          </button>
+          <span className="font-mono text-[11px] tabular-nums text-muted">
+            {fmt(rows.length)} loaded
+          </span>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -372,14 +595,11 @@ export function EarningsTab({ connected }: { connected: boolean }) {
             <KpiRow report={report} />
           </div>
           <EarningsChart daily={report.daily} />
-          <div className="lg:flex lg:items-start lg:gap-10">
-            <div className="min-w-0 flex-1">
-              <JobHistory />
-            </div>
-            <div className="min-w-0 lg:w-[300px] lg:flex-none">
-              <PayoutCard report={report} />
-            </div>
-          </div>
+          {/* Wave 15: bảng job giờ full-width — chip C05 `Running on a Flocky
+              Nest…` và nhãn E12 phải render verbatim, không truncate; payout
+             card xếp dưới (trước đây nằm cột phải, chật cho bảng mới). */}
+          <JobHistory connected={connected} />
+          <PayoutCard report={report} />
         </>
       ) : null}
     </div>

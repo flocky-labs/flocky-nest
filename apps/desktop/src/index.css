@@ -43,6 +43,12 @@
   --fl-face-fg: #e9ebe0;        /* Face primary text (15.8:1 on face) */
   --fl-face-muted: #8e9483;     /* Face secondary text (6.1:1) */
   --fl-led: #3ac97a;            /* Bright LED on face — live dots, meters, glow */
+
+  /* Earnings data series (UI spec §2.1 remapped to Flight Deck, wave 15):
+     ONE hue, two lightness steps from the kit's signal — P1 the darker step,
+     P2 the lighter. Fixed to the pipelines everywhere (never re-shuffle). */
+  --fl-series-p1: var(--fl-accent-strong); /* light: signal for small text */
+  --fl-series-p2: var(--fl-accent);        /* light: signal mid */
 }
 
 :root[data-theme='dark'] {
@@ -70,6 +76,11 @@
   --fl-amber-strong: #ffc24d;
   --fl-shadow: rgba(0, 0, 0, 0.5);
   --fl-scrim: rgba(0, 0, 0, 0.62);
+
+  /* Series steps on dark: accent mid = the darker step, on-soft pale = the
+     lighter step — same hue, same P1-dark/P2-light order as light. */
+  --fl-series-p1: var(--fl-accent);
+  --fl-series-p2: var(--fl-on-soft);
 }
 
 /* Utility namespace → primitives (inline so utilities follow the theme vars) */
@@ -108,10 +119,10 @@
   --font-sans: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Earnings tab (UI spec §2.1): màu series cố định theo pipeline — P1 indigo,
-     P2 cyan — không đổi theo brand kit (spec: "colors fixed to pipelines"). */
-  --color-p1: #5f63e0;
-  --color-p2: #40c4e8;
+  /* Earnings tab (UI spec §2.1, Flight Deck remap — wave 15): series cố định
+     theo pipeline, một hue hai bậc light→dark (var flips theo data-theme). */
+  --color-p1: var(--fl-series-p1);
+  --color-p2: var(--fl-series-p2);
 }
 
 @layer base {
@@ -191,8 +202,25 @@
   scrollbar-color: var(--color-face-edge) transparent;
 }
 
+/* Status dot pulse — Running chip in job history (mirrors flocky-web spec
+   §4.2; state signal, not decoration). */
+@keyframes dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.fl-dot-pulse {
+  animation: dot-pulse 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .egg-busy {
+  .egg-busy,
+  .fl-dot-pulse {
     animation: none;
   }
 

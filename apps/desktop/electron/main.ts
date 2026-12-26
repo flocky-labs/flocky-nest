@@ -24,6 +24,8 @@ import type {
   CreditsSummary,
   EarningsReport,
   EarningsResult,
+  JobsPage,
+  JobsResult,
   ProvisionRequest,
   PublicConfig,
 } from '../shared/types.js';
@@ -37,8 +39,13 @@ interface StoredConfig {
 }
 
 const LOG_LIMIT = 300;
+/**
+ * Default hub = Flocky staging (wave 15 — tunnel api-pipelines.nolanle.dev
+ * → staging pipelines). earnings/jobs REST derive their base URL from this
+ * same config value (ws→http swap) — 127.0.0.1 is never assumed.
+ */
 const DEFAULT_CONFIG: StoredConfig = {
-  hubUrl: 'ws://127.0.0.1:8080/nest/ws',
+  hubUrl: 'wss://api-pipelines.nolanle.dev/nest/ws',
   name: `Nest-${os.hostname()}`,
   slots: 2,
   enabledProviders: ['mock.echo', 'bg_remove'],
@@ -220,6 +227,40 @@ function appendLog(entry: LogEntry): void {
   logs = [...logs.slice(-(LOG_LIMIT - 1)), entry];
 }
 
+/**
+ * GET hub REST bằng nest token — nguồn URL luôn là config.hubUrl (ws→http
+ * swap), không bao giờ hardcode host. Throw NestApiError để caller map
+ * {ok:false, error}.
+ */
+class NestApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function nestApiGet(path: string, token: string): Promise<unknown> {
+  const hubHttp = config.hubUrl.replace(/^ws/i, 'http');
+  const url = new URL(path, new URL('/', hubHttp).toString()).toString();
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (response.status === 401 || response.status === 403) {
+    // Fail-closed: session/API key không vào kênh nest — hub từ chối, token
+    // hết hạn/revoke hay sai scope đều về cùng một thông báo.
+    throw new NestApiError(response.status, 'The hub rejected this nest token — reconnect to refresh it.');
+  }
+  if (!response.ok) {
+    throw new NestApiError(response.status, `Hub returned HTTP ${response.status}.`);
+  }
+  return response.json();
+}
+
+function nestApiError(err: unknown, query: 'earnings' | 'jobs'): string {
+  if (err instanceof NestApiError) return `${err.message} (${query})`;
+  return err instanceof Error ? err.message : 'Network error';
+}
+
 async function startClient(token: string): Promise<void> {
   const previous = client;
   client = null;
@@ -388,20 +429,34 @@ function registerIpc(): void {
     if (!token) {
       return { ok: false, report: null, error: 'Not connected — connect a nest first to see earnings.' };
     }
-    const hubHttp = config.hubUrl.replace(/^ws/i, 'http');
-    const url = new URL('/nests/me/earnings', new URL('/', hubHttp).toString()).toString();
     try {
-      const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-      if (response.status === 401 || response.status === 403) {
-        return { ok: false, report: null, error: 'The hub rejected this nest token — reconnect to refresh it.' };
-      }
-      if (!response.ok) {
-        return { ok: false, report: null, error: `Hub returned HTTP ${response.status} for the earnings query.` };
-      }
-      const report = (await response.json()) as EarningsReport;
+      const report = (await nestApiGet('/nests/me/earnings', token)) as EarningsReport;
       return { ok: true, report, error: null };
     } catch (err) {
-      return { ok: false, report: null, error: err instanceof Error ? err.message : 'Network error' };
+      return { ok: false, report: null, error: nestApiError(err, 'earnings') };
+    }
+  });
+
+  /**
+   * Job history (AC14 — gap của PR #4): GET /nests/me/jobs bằng nest token
+   * fkn_ (scope nest:earnings, read-only union với earnings). Cursor
+   * pagination: `cursor` null → trang đầu, trang trả `next_cursor` (last
+   * task id) hoặc null khi hết. Session/API key → 403 fail-closed ở hub —
+   * chỉ device token fkn_ được đọc.
+   */
+  ipcMain.handle('nesty:get-jobs', async (_event, cursor: string | null): Promise<JobsResult> => {
+    const token = decryptToken(config.tokenEnc);
+    if (!token) {
+      return { ok: false, page: null, error: 'Not connected — connect a nest first to see job history.' };
+    }
+    const path = cursor
+      ? `/nests/me/jobs?cursor=${encodeURIComponent(cursor)}`
+      : '/nests/me/jobs';
+    try {
+      const page = (await nestApiGet(path, token)) as JobsPage;
+      return { ok: true, page, error: null };
+    } catch (err) {
+      return { ok: false, page: null, error: nestApiError(err, 'jobs') };
     }
   });
 

@@ -76,6 +76,8 @@ export interface EarningsDaily {
   date: string;
   earned: number;
   jobs: number;
+  /** Per-capability split of the day (wave 15) — empty on zero-filled days. */
+  by_pipeline: EarningsByPipeline[];
 }
 
 export interface EarningsBalance {
@@ -98,6 +100,40 @@ export interface EarningsResult {
   error: string | null;
 }
 
+/**
+ * One job-history row — mirror of `GET /nests/me/jobs` (hub flocky-api
+ * `NestJobRow`, wave 15): tasks the owner's nests submitted results for,
+ * newest first. `state` is the hub-side user-facing mapping (§4.3); the app
+ * renders it verbatim, never re-derives it.
+ */
+export interface NestJobRow {
+  task_id: string;
+  capability_id: string;
+  title: string;
+  /** Raw task status (created/racing/executing/…/failed). */
+  status: string;
+  /** Hub mapping: queued | running | done | failed. */
+  state: 'queued' | 'running' | 'done' | 'failed';
+  nest_id: string;
+  price_credits: number;
+  reward_credits: number;
+  created_at_ms: number;
+  /** Settle timestamp when terminal, null while in flight. */
+  settled_at_ms: number | null;
+}
+
+export interface JobsPage {
+  jobs: NestJobRow[];
+  /** Cursor for the next page (last task id) — null when exhausted. */
+  next_cursor: string | null;
+}
+
+export interface JobsResult {
+  ok: boolean;
+  page: JobsPage | null;
+  error: string | null;
+}
+
 /** API preload expose cho renderer qua `window.nesty`. */
 export interface NestyBridge {
   getState(): Promise<DesktopState>;
@@ -109,6 +145,12 @@ export interface NestyBridge {
   provision(request: ProvisionRequest): Promise<ProvisionResult>;
   /** Earnings từ GET /nests/me/earnings (token fkn_, scope nest:earnings — doc 11 §9.4). */
   getEarnings(): Promise<EarningsResult>;
+  /**
+   * Một trang job history từ GET /nests/me/jobs (token fkn_, scope
+   * nest:earnings — AC14). `cursor` null → trang đầu; `next_cursor` của
+   * trang trước để lấy trang kế (newest first).
+   */
+  getJobs(cursor: string | null): Promise<JobsResult>;
   /** Version ứng dụng (app.getVersion()) — badge + footer dùng, hết hardcode. */
   getAppVersion(): Promise<string>;
   /** Theme hiện tại theo nativeTheme ('light' | 'dark') — bootstrap 1 lần. */
