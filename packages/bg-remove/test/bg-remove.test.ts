@@ -135,7 +135,8 @@ describe('createBgRemoveProvider (NESTY-AC3)', () => {
 
   it('defaultModelPath() trỏ tới u2netp bundle và tồn tại', () => {
     const p = defaultModelPath();
-    expect(p.endsWith('models/u2netp.onnx')).toBe(true);
+    // path.join — separator-neutral (win32 trả `\`, literal `/` luôn false).
+    expect(p.endsWith(path.join('models', 'u2netp.onnx'))).toBe(true);
     expect(readFileSync(p).length).toBeGreaterThan(4_000_000);
   });
 });
