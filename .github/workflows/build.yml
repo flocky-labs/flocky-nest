@@ -17,7 +17,11 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.12'
+          # Node >= 22.18 / 23.6+ enables TS type-stripping by default; the
+          # vitest suite spawns .ts worker files directly (packages/bg-remove,
+          # packages/pipelines) — on 22.12 they fail with
+          # `Unknown file extension ".ts"`. Matches local dev (Node 24 LTS).
+          node-version: '24'
 
       - name: Install dependencies
         run: npm install --include=dev
