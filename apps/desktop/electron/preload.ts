@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { ProvisionResult } from '@nesty/nest-client';
-import type { ConnectRequest, DesktopState, EarningsResult, NestyBridge, ThemeName } from '../shared/types.js';
+import type { ConnectRequest, DesktopState, EarningsResult, JobsResult, NestyBridge, ThemeName } from '../shared/types.js';
 
 const bridge: NestyBridge = {
   getState: () => ipcRenderer.invoke('nesty:get-state') as Promise<DesktopState>,
@@ -18,6 +18,8 @@ const bridge: NestyBridge = {
   provision: (request: { apiKey: string; name: string }) =>
     ipcRenderer.invoke('nesty:provision', request) as Promise<ProvisionResult>,
   getEarnings: () => ipcRenderer.invoke('nesty:get-earnings') as Promise<EarningsResult>,
+  getJobs: (cursor: string | null) =>
+    ipcRenderer.invoke('nesty:get-jobs', cursor) as Promise<JobsResult>,
   getAppVersion: () => ipcRenderer.invoke('nesty:get-version') as Promise<string>,
   getTheme: () => ipcRenderer.invoke('nesty:get-theme') as Promise<ThemeName>,
   onThemeChanged: (listener: (theme: ThemeName) => void) => {
