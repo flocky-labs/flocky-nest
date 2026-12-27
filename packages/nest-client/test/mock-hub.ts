@@ -89,7 +89,9 @@ export class MockHub {
   waitFor<T extends NestToHubType>(
     type: T,
     predicate: (message: MessageOf<T>) => boolean = () => true,
-    timeoutMs = 5000,
+    // Margin 30s (was 5s): a busy 4-core host caused flakes (3/6 runs) — only
+    // the message wait is widened; the predicate (contract) is unchanged.
+    timeoutMs = 30_000,
   ): Promise<MessageOf<T>> {
     const wrapped = (message: NestToHubMessage) => predicate(message as MessageOf<T>);
     for (const message of this.received) {
