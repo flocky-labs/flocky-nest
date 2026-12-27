@@ -1,11 +1,20 @@
 /**
- * upscale inference worker (worker_threads) — Real-ESRGAN x4 qua
+ * upscale inference worker (worker_threads) — Real-ESRGAN x4plus qua
  * onnxruntime-node, tiled (256px, 16px overlap) để bound RAM (doc 11 §11):
  * - model luôn ×4; upscale_2x = chạy ×4 rồi area-downscale 0.5.
  * - Pad input lên bội 8 (conv stride an toàn) rồi crop output về đúng
  *   W*scale × H*scale — "dims × scale chính xác" là contract verify hub.
  * - Alpha input được giữ riêng: RGB qua model, alpha resample bằng sharp.
  * Output PNG (catalog formats_out có png).
+ *
+ * CANCEL HỢP TÁC (finding 1, wave nest-upgrade 27/12): parent KHÔNG BAO GIỜ
+ * gọi worker.terminate() khi abort — onnxruntime đang giữa native call thì
+ * terminate xé N-API env → Napi::Error → CRASH CẢ PROCESS daemon. Thay vào
+ * đó parent gửi `{type:'cancel'}` qua postMessage; worker tự kiểm tại các
+ * checkpoint (trước mỗi tile inference — cửa sổ phản hồi ≈ 1 tile, và trước
+ * pha encode cuối) rồi tự thoát sạch. File này TỰ CHỨA logic cancel (không
+ * import relative module) — worker chạy dạng .ts thuần không có loader để
+ * resolve relative import (vitest/ts fallback).
  */
 import { existsSync, writeFileSync } from 'node:fs';
 import { parentPort, workerData } from 'node:worker_threads';
@@ -37,6 +46,34 @@ export interface UpscaleJobErr {
 
 export type UpscaleJobResult = UpscaleJobOk | UpscaleJobErr;
 
+/* ------------------------- cancel hợp tác (27/12) ------------------------- */
+class JobCancelled extends Error {
+  constructor() {
+    super('cancelled');
+    this.name = 'JobCancelled';
+  }
+}
+
+let cancelRequested = false;
+parentPort?.on('message', (msg: unknown) => {
+  if (msg && typeof msg === 'object' && (msg as { type?: unknown }).type === 'cancel') {
+    cancelRequested = true;
+  }
+});
+
+/** Checkpoint: đang cancel → bắn JobCancelled (outer catch xử lý). */
+function checkCancelled(): void {
+  if (cancelRequested) throw new JobCancelled();
+}
+
+/** Gửi kết quả cancelled rồi đóng port — thread worker thoát sạch. */
+function finishCancelled(): void {
+  parentPort?.postMessage({ ok: false, error: 'cancelled' } satisfies UpscaleJobErr);
+  parentPort?.removeAllListeners('message');
+  parentPort?.close();
+}
+/* -------------------------------------------------------------------------- */
+
 /** Model scale cố định của real-esrgan-x4plus. */
 const MODEL_SCALE = 4;
 
@@ -62,8 +99,10 @@ void (async () => {
     const started = Date.now();
     const tileSize = job.tileSize ?? 256;
     const overlap = job.overlap ?? 16;
+    checkCancelled();
 
     const session = await InferenceSession.create(job.modelPath);
+    checkCancelled();
     const inputName = session.inputNames[0];
     if (!inputName) throw new Error('model_has_no_input');
 
@@ -119,6 +158,7 @@ void (async () => {
           .raw()
           .toBuffer();
         const winBuf = await win;
+        checkCancelled();
         const winW = Math.min(sw, wPad - sx) + padR;
         const winH = Math.min(sh, hPad - sy) + padB;
         const plane = winW * winH;
@@ -170,6 +210,7 @@ void (async () => {
 
     // Crop pad về FULL ảnh ×4 (w*4 × h*4) trước — upscale_2x resize từ full
     // image về w*2 × h*2, KHÔNG quarter-crop góc trái-trên (CR1b).
+    checkCancelled();
     const targetW = w * job.scale;
     const targetH = h * job.scale;
     let finalPng: Buffer;
@@ -212,9 +253,17 @@ void (async () => {
       },
     } satisfies UpscaleJobOk);
   } catch (err) {
+    if (err instanceof JobCancelled) {
+      finishCancelled();
+      return;
+    }
     parentPort?.postMessage({
       ok: false,
       error: err instanceof Error ? err.message : String(err),
     } satisfies UpscaleJobErr);
+  } finally {
+    // Message listener không còn việc — đóng port để thread thoát sạch.
+    parentPort?.removeAllListeners('message');
+    parentPort?.close();
   }
 })();

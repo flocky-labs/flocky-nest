@@ -352,6 +352,60 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     expect(hub.received.some((m) => m.type === 'result_ready')).toBe(false);
     expect(hub.files.has('out-slow')).toBe(false);
     expect(c.snapshot().recentTasks[0]?.phase).toBe('aborted');
+    // daemon sống: task kế tiếp vẫn chạy bình thường sau deadline abort
+    hub.broadcast('task_offer', offerPayload('t_after_deadline'));
+    await hub.waitFor('bid', (m) => m.payload.task_id === 't_after_deadline');
+    hub.broadcast('task_assign', {
+      task_id: 't_after_deadline',
+      output_file_id: 'out-after', output_upload_url: hub.fileUrl('out-after'),
+      exec_deadline_ms: 5000,
+    });
+    await hub.waitFor('result_ready', (m) => m.payload.task_id === 't_after_deadline');
+    hub.broadcast('task_settled', { task_id: 't_after_deadline', outcome: 'accepted', reward_credits: 1 });
+    await waitUntil(() => snap().recentTasks[0]?.taskId === 't_after_deadline' && snap().recentTasks[0]?.phase === 'settled');
+    expect(hub.files.has('out-after')).toBe(true);
+  });
+
+  it('provider rejectsOffer → SKIP offer ngay lúc nhận (không bid), không tạo task record', async () => {
+    // Finding (2) wave nest-upgrade 27/12: task ước vượt exec budget phải bị
+    // REJECT ngay khi nhận thay vì nhận rồi cancel-refund giữa chừng.
+    const provider = {
+      ...createMockProvider({ latencyMs: 5 }),
+      rejectsOffer: ({ offer }: { offer: { inputs: { bytes: number }[] } }): string | null =>
+        (offer.inputs[0]?.bytes ?? 0) > 1000
+          ? 'exec_budget_exceeded: estimated exec 388s exceeds usable budget 240s of 300s for upscale_2x'
+          : null,
+    };
+    const c = makeClient({ providers: [provider], latencyMs: 5 });
+    hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
+    await goOnline();
+
+    hub.broadcast(
+      'task_offer',
+      offerPayload('t_over_budget', {
+        inputs: [
+          { name: 'big.png', url: hub.fileUrl('in-1'), bytes: 5_000_000, sha256: sha256Of('hello nesty') },
+        ],
+      }),
+    );
+    await delay(80);
+    // KHÔNG bid — REJECT ngay khi nhận
+    expect(hub.received.some((m) => m.type === 'bid' && m.payload.task_id === 't_over_budget')).toBe(false);
+    const skip = logs.find((l) => l.event === 'offer_skipped' && l.data?.task_id === 't_over_budget');
+    expect(skip?.data?.reason).toContain('exec_budget_exceeded');
+    // không tạo task record (activeSlots = 0)
+    expect(c.snapshot().activeSlots).toBe(0);
+
+    // daemon vẫn sống: offer trong ngân sách kế tiếp vẫn được bid bình thường
+    hub.broadcast(
+      'task_offer',
+      offerPayload('t_within_budget', {
+        inputs: [
+          { name: 'small.png', url: hub.fileUrl('in-1'), bytes: 11, sha256: sha256Of('hello nesty') },
+        ],
+      }),
+    );
+    await hub.waitFor('bid', (m) => m.payload.task_id === 't_within_budget');
   });
 
   it('INPUT_CORRUPT (sha256 không khớp) → abort, không upload', async () => {
