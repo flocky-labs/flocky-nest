@@ -557,6 +557,21 @@ export class NestClient {
       return;
     }
 
+    // Ràng buộc riêng của provider sau khi có estimate (vd exec budget):
+    // REJECT ngay lúc nhận — không bid, không tạo task record, không rơi vào
+    // kịch bản nhận rồi cancel-refund giữa chừng (finding 2, 27/12).
+    if (provider.rejectsOffer) {
+      const rejectReason = provider.rejectsOffer({ offer, estimate });
+      if (rejectReason) {
+        this.#log('info', 'offer_skipped', rejectReason, {
+          task_id: offer.task_id,
+          reason: rejectReason,
+          est_exec_ms: estimate.est_exec_ms,
+        });
+        return;
+      }
+    }
+
     const usedSlots = new Set([...this.#activeJobs.values()].map((record) => record.slot));
     let slot = 1;
     while (usedSlots.has(slot) && slot <= this.#maxConcurrentTasks) slot += 1;

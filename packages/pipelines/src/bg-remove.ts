@@ -8,7 +8,7 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { Worker } from 'node:worker_threads';
+import { Worker, type WorkerOptions } from 'node:worker_threads';
 import sharp from 'sharp';
 import type { CapabilityProvider, ProviderResult, TaskContext } from '@nesty/nest-client';
 import { ModelResolver } from './manifest.js';
@@ -98,10 +98,28 @@ export function createBgRemoveProvider(options: BgRemovePipelinesOptions): Capab
   };
 }
 
-/** Spawn worker cho 1 job; abort → terminate. Model load trong worker (lazy). */
-function runInWorker(
+/** Lý do abort để ghim vào error task (deadline/.cancel/task_sync…). */
+function abortReasonOf(signal: AbortSignal): string {
+  const reason: unknown = signal.reason;
+  if (reason instanceof Error) return reason.message;
+  return reason !== undefined ? String(reason) : 'aborted';
+}
+
+/**
+ * Spawn worker cho 1 job. ABORT = CANCEL HỢP TÁC, KHÔNG terminate():
+ * onnxruntime có thể đang giữa native call — terminate giữa chừng xé
+ * N-API env → Napi::Error → CRASH CẢ PROCESS daemon (finding 1, wave
+ * nest-upgrade 27/12). Parent gửi `{type:'cancel'}` — worker tự thoát tại
+ * checkpoint kế (isnet: sát nhất là ngay sau session.run — cửa sổ zombie
+ * tối đa ~10s trên CPU 4-core), promise reject NGAY để task fail sạch theo
+ * policy hiện có. `unref()` để daemon vẫn thoát được khi stop dù worker
+ * zombie còn tính. Model load trong worker (lazy).
+ */
+export function runInWorker(
   job: { modelPath: string; inputPath: string; outputPath: string; modelSize: number },
   signal: AbortSignal,
+  spawn: (path: string, options: WorkerOptions) => Worker = (path, options) =>
+    new Worker(path, options),
 ): Promise<BgRemoveJobResult> {
   const workerPath = resolveWorkerPath('bg-remove-worker');
   return new Promise((resolve, reject) => {
@@ -109,18 +127,29 @@ function runInWorker(
       reject(new Error('bg_remove: aborted before it started'));
       return;
     }
-    const worker = new Worker(workerPath, { workerData: job });
+    const worker = spawn(workerPath, { workerData: job });
     let settled = false;
     const abort = () => {
-      if (!settled) void worker.terminate();
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', abort);
+      try {
+        worker.postMessage({ type: 'cancel' });
+      } catch {
+        // worker đã thoát — không còn gì để hủy
+      }
+      worker.unref();
+      reject(new Error(`bg_remove: aborted (${abortReasonOf(signal)})`));
     };
     signal.addEventListener('abort', abort, { once: true });
     worker.once('message', (msg: BgRemoveJobResult) => {
+      if (settled) return;
       settled = true;
       signal.removeEventListener('abort', abort);
       resolve(msg);
     });
     worker.once('error', (err) => {
+      if (settled) return;
       settled = true;
       signal.removeEventListener('abort', abort);
       reject(err);

@@ -3,6 +3,16 @@
  * segmentation qua onnxruntime-node (doc 11 §11). Decode qua sharp
  * (png/jpeg/webp in — catalog formats_in), output PNG RGBA cùng kích thước
  * input, alpha = mask min-max normalize (như rembg) bilinear về WxH.
+ *
+ * CANCEL HỢP TÁC (finding 1, wave nest-upgrade 27/12): parent KHÔNG BAO GIỜ
+ * gọi worker.terminate() khi abort — onnxruntime đang giữa native call thì
+ * terminate xé N-API env → Napi::Error → CRASH CẢ PROCESS daemon. Thay vào
+ * đó parent gửi `{type:'cancel'}` qua postMessage; worker tự kiểm tại các
+ * checkpoint rồi tự thoát sạch. isnet chạy 1 session.run nguyên vẹn (~10s
+ * trên CPU 4-core) — checkpoint sát nhất là NGAY SAU khi run trả về (bỏ qua
+ * encode, zombie thoát); không có cách chặn giữa native call. File này TỰ
+ * CHỨA logic cancel (không import relative module) — worker chạy dạng .ts
+ * thuần không có loader để resolve relative import (vitest/ts fallback).
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { parentPort, workerData } from 'node:worker_threads';
@@ -29,6 +39,34 @@ export interface BgRemoveJobErr {
 }
 
 export type BgRemoveJobResult = BgRemoveJobOk | BgRemoveJobErr;
+
+/* ------------------------- cancel hợp tác (27/12) ------------------------- */
+class JobCancelled extends Error {
+  constructor() {
+    super('cancelled');
+    this.name = 'JobCancelled';
+  }
+}
+
+let cancelRequested = false;
+parentPort?.on('message', (msg: unknown) => {
+  if (msg && typeof msg === 'object' && (msg as { type?: unknown }).type === 'cancel') {
+    cancelRequested = true;
+  }
+});
+
+/** Checkpoint: đang cancel → bắn JobCancelled (outer catch xử lý). */
+function checkCancelled(): void {
+  if (cancelRequested) throw new JobCancelled();
+}
+
+/** Gửi kết quả cancelled rồi đóng port — thread worker thoát sạch. */
+function finishCancelled(): void {
+  parentPort?.postMessage({ ok: false, error: 'cancelled' } satisfies BgRemoveJobErr);
+  parentPort?.removeAllListeners('message');
+  parentPort?.close();
+}
+/* -------------------------------------------------------------------------- */
 
 const SIZE = (workerData as BgRemoveJob).modelSize;
 
@@ -116,12 +154,15 @@ void (async () => {
   try {
     if (!existsSync(job.modelPath)) throw new Error(`model_not_found: ${job.modelPath}`);
     const started = Date.now();
+    checkCancelled();
     const session = await InferenceSession.create(job.modelPath);
+    checkCancelled();
     // flatten: bỏ alpha gốc — alpha của output do mask quyết định (cutout).
     const decoded = await sharp(job.inputPath)
       .flatten({ background: '#ffffff' })
       .raw()
       .toBuffer({ resolveWithObject: true });
+    checkCancelled();
     const { width, height } = decoded.info;
     const ch = decoded.info.channels;
     const rgb = new Float32Array(width * height * 3);
@@ -134,6 +175,7 @@ void (async () => {
     if (!inputName) throw new Error('model_has_no_input');
     const tensor = new Tensor('float32', toNCHW(squareResize(rgb, width, height)), [1, 3, SIZE, SIZE]);
     const results = await session.run({ [inputName]: tensor });
+    checkCancelled();
     const outputName = session.outputNames[0];
     if (!outputName) throw new Error('model_has_no_output');
     const output = results[outputName];
@@ -162,9 +204,17 @@ void (async () => {
       },
     } satisfies BgRemoveJobOk);
   } catch (err) {
+    if (err instanceof JobCancelled) {
+      finishCancelled();
+      return;
+    }
     parentPort?.postMessage({
       ok: false,
       error: err instanceof Error ? err.message : String(err),
     } satisfies BgRemoveJobErr);
+  } finally {
+    // Message listener không còn việc — đóng port để thread thoát sạch.
+    parentPort?.removeAllListeners('message');
+    parentPort?.close();
   }
 })();

@@ -50,6 +50,14 @@ export interface CapabilityProvider {
   readonly accepts: CapabilityAccepts;
   /** Giai đoạn 1 của racing: chỉ ước lượng metadata, KHÔNG tốn compute (doc 07 §5). */
   estimate(input: { offer: TaskOfferPayload; freeSlots: number }): TaskEstimate;
+  /**
+   * Kiểm hoàn tất thứ hai SAU khi có estimate — trả về lý do từ chối (nest
+   * KHÔNG bid → hub hết hạn offer cho task này, client nhận lỗi rõ ràng ở
+   * vòng đặt task) hoặc null để bid. Dùng cho ràng buộc exec budget: task
+   * ước vượt ngân sách phải bị REJECT NGAY LÚC NHẬN thay vì nhận rồi
+   * cancel-refund giữa chừng (finding 2, wave nest-upgrade 27/12).
+   */
+  rejectsOffer?(input: { offer: TaskOfferPayload; estimate: TaskEstimate }): string | null;
   /** Giai đoạn 2: chạy tool thật và trả output. */
   execute(ctx: TaskContext): Promise<ProviderResult>;
 }

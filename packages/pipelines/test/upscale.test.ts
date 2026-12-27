@@ -7,6 +7,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { InferenceSession, Tensor } from 'onnxruntime-node';
 import { acceptsOffer, type TaskContext } from '@nesty/nest-client';
 import { createUpscaleProvider } from '../src/index.js';
+import {
+  bytesToUpperBoundMegapixels,
+  upscaleExecEstimateMs,
+} from '../src/upscale.js';
 import { buildFixtureManifest, buildUpscale4xOnnxBytes, fixtureDir, FIXTURE_UPSCALE_ID } from '../src/fixtures.js';
 import { ModelResolver, type ModelManifest } from '../src/manifest.js';
 
@@ -75,42 +79,49 @@ describe('createUpscaleProvider (doc 11 §11, P2)', () => {
     return { name: path.basename(p), path: p, bytes: bytes.length, sha256: '' };
   }
 
-  it('declares upscale_4x with catalog accepts + honest estimate inside 900s budget', () => {
+  it('declares upscale_4x with catalog accepts + calibrated estimate (no dishonest cap)', () => {
     const p = createUpscaleProvider({ resolver, scale: 4, modelId: FIXTURE_UPSCALE_ID });
     expect(p.capabilityId).toBe('upscale_4x');
     expect(p.contractVersion).toBe('1');
     expect(p.accepts.formats).toEqual(['png', 'jpeg', 'webp']);
+    const bytes = 3 * 1024 * 1024;
     const est = p.estimate({
       offer: {
         task_id: 't',
         capability_id: 'upscale_4x',
         title: '',
         params: {},
-        inputs: [{ url: '', bytes: 3 * 1024 * 1024, sha256: '' }],
+        inputs: [{ url: '', bytes, sha256: '' }],
         bid_deadline_ms: 0,
       },
       freeSlots: 1,
     });
-    expect(est.est_exec_ms).toBeGreaterThan(0);
-    expect(est.est_exec_ms).toBeLessThanOrEqual(900_000 * 0.95);
+    // Cap 0.95×budget cũ đã bỏ — estimate trả số thật từ model calibrated
+    // (finding 2, wave nest-upgrade 27/12); vượt ngân sách do rejectsOffer chặn.
+    expect(est.est_exec_ms).toBe(
+      upscaleExecEstimateMs(4, bytesToUpperBoundMegapixels([{ bytes }])),
+    );
     expect(est.model_variant).toBe(FIXTURE_UPSCALE_ID);
   });
 
-  it('declares upscale_2x with 300s budget cap', () => {
+  it('declares upscale_2x — estimate thật + offer vượt budget bị rejectsOffer chặn', () => {
     const p = createUpscaleProvider({ resolver, scale: 2, modelId: FIXTURE_UPSCALE_ID });
     expect(p.capabilityId).toBe('upscale_2x');
-    const est = p.estimate({
-      offer: {
-        task_id: 't',
-        capability_id: 'upscale_2x',
-        title: '',
-        params: {},
-        inputs: [{ url: '', bytes: 10 * 1024 * 1024, sha256: '' }],
-        bid_deadline_ms: 0,
-      },
-      freeSlots: 1,
-    });
-    expect(est.est_exec_ms).toBeLessThanOrEqual(300_000 * 0.95);
+    const bytes = 10 * 1024 * 1024;
+    const offer = {
+      task_id: 't',
+      capability_id: 'upscale_2x',
+      title: '',
+      params: {},
+      inputs: [{ url: '', bytes, sha256: '' }],
+      bid_deadline_ms: 0,
+    };
+    const est = p.estimate({ offer, freeSlots: 1 });
+    expect(est.est_exec_ms).toBe(
+      upscaleExecEstimateMs(2, bytesToUpperBoundMegapixels([{ bytes }])),
+    );
+    expect(est.est_exec_ms).toBeGreaterThan(300_000);
+    expect(p.rejectsOffer!({ offer, estimate: est })).toContain('exec_budget_exceeded');
   });
 
   it('×4 on 64×63 (odd size) → exact 256×252 PNG, self_check pass', async () => {
