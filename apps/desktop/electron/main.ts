@@ -14,8 +14,10 @@ import {
 } from '@nesty/nest-client';
 import type { HardwareManifest } from '@nesty/protocol';
 import { PROVIDER_CATALOG } from '../shared/catalog.js';
+import { normalizeStoredConfig, type StoredConfig } from '../shared/stored-config.js';
+import { hubHttpUrl, resolveRuntimeHubUrl } from '../src/hub-config.js';
 // #54 (D4): bg_remove chạy trong worker thread qua @nesty/bg-remove (u2netp ONNX local).
-// external trong build-electron.mjs — native module không bundle được; bundle CJS cũng
+// external trong build-electron.ts — native module không bundle được; bundle CJS cũng
 // vỡ import.meta.url trong bg-remove index, nên để chạy từ dist ESM thật của package.
 import { createBgRemoveProvider } from '@nesty/bg-remove';
 import type {
@@ -30,27 +32,22 @@ import type {
   PublicConfig,
 } from '../shared/types.js';
 
-interface StoredConfig {
-  hubUrl: string;
-  name: string;
-  slots: number;
-  enabledProviders: string[];
-  tokenEnc: string | null;
-}
-
 const LOG_LIMIT = 300;
 /**
- * Default hub = Flocky staging (wave 15 — tunnel api-pipelines.nolanle.dev
- * → staging pipelines). earnings/jobs REST derive their base URL from this
- * same config value (ws→http swap) — 127.0.0.1 is never assumed.
+ * The hub URL is build-time config (apps/desktop/src/hub-config.ts) — it is
+ * never persisted or accepted from the renderer. earnings/jobs REST derive
+ * their base URL from the same effective build-time value (ws→http swap).
  */
 const DEFAULT_CONFIG: StoredConfig = {
-  hubUrl: 'wss://api-pipelines.nolanle.dev/nest/ws',
   name: `Nest-${os.hostname()}`,
   slots: 2,
   enabledProviders: ['mock.echo', 'bg_remove'],
   tokenEnc: null,
 };
+
+function effectiveHubUrl(): string {
+  return resolveRuntimeHubUrl({ isPackaged: app.isPackaged, env: process.env });
+}
 
 let win: BrowserWindow | null = null;
 let client: NestClient | null = null;
@@ -108,14 +105,10 @@ function decryptToken(enc: string | null): string | undefined {
 
 function loadConfig(): void {
   try {
-    const raw = JSON.parse(readFileSync(configPath(), 'utf8')) as Partial<StoredConfig>;
-    config = {
-      ...DEFAULT_CONFIG,
-      ...raw,
-      enabledProviders: Array.isArray(raw.enabledProviders)
-        ? raw.enabledProviders
-        : DEFAULT_CONFIG.enabledProviders,
-    };
+    // Legacy config files may still carry `hubUrl`; normalizeStoredConfig
+    // drops it so the build-time hub URL always wins.
+    const raw: unknown = JSON.parse(readFileSync(configPath(), 'utf8'));
+    config = normalizeStoredConfig(raw, DEFAULT_CONFIG);
   } catch {
     config = { ...DEFAULT_CONFIG };
   }
@@ -128,7 +121,7 @@ function saveConfig(): void {
 
 function publicConfig(): PublicConfig {
   return {
-    hubUrl: config.hubUrl,
+    hubUrl: effectiveHubUrl(),
     name: config.name,
     slots: config.slots,
     enabledProviders: [...config.enabledProviders],
@@ -228,9 +221,9 @@ function appendLog(entry: LogEntry): void {
 }
 
 /**
- * GET hub REST bằng nest token — nguồn URL luôn là config.hubUrl (ws→http
- * swap), không bao giờ hardcode host. Throw NestApiError để caller map
- * {ok:false, error}.
+ * GET hub REST bằng nest token — nguồn URL luôn là build-time hub URL
+ * (ws→http swap), không bao giờ đọc stored config hay hardcode host.
+ * Throw NestApiError để caller map {ok:false, error}.
  */
 class NestApiError extends Error {
   constructor(
@@ -242,7 +235,7 @@ class NestApiError extends Error {
 }
 
 async function nestApiGet(path: string, token: string): Promise<unknown> {
-  const hubHttp = config.hubUrl.replace(/^ws/i, 'http');
+  const hubHttp = hubHttpUrl(effectiveHubUrl());
   const url = new URL(path, new URL('/', hubHttp).toString()).toString();
   const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
   if (response.status === 401 || response.status === 403) {
@@ -274,7 +267,7 @@ async function startClient(token: string): Promise<void> {
   const slots = Math.max(1, Math.round(config.slots));
   const providers = await buildProviders(config.enabledProviders);
   const next = new NestClient({
-    hubUrl: config.hubUrl,
+    hubUrl: effectiveHubUrl(),
     token,
     name: config.name,
     hardware: detectHardware(config.name, slots),
@@ -330,10 +323,8 @@ function registerIpc(): void {
   ipcMain.handle('nesty:get-state', () => buildState());
 
   ipcMain.handle('nesty:connect', async (_event, request: ConnectRequest) => {
-    const hubUrl = request.hubUrl.trim();
-    if (!/^wss?:\/\//i.test(hubUrl)) {
-      throw new Error('Hub address must start with ws:// or wss://');
-    }
+    // Hub URL comes only from build-time config (+ dev-only env override
+    // validated in resolveRuntimeHubUrl) — never from the renderer.
     const name = request.name.trim();
     if (!name) throw new Error('Nest name must not be empty');
     const token = request.token?.trim() || decryptToken(config.tokenEnc);
@@ -347,7 +338,6 @@ function registerIpc(): void {
 
     const encrypted = encryptToken(token);
     config = {
-      hubUrl,
       name,
       slots: Math.min(8, Math.max(1, Math.round(request.slots) || 1)),
       enabledProviders,
@@ -373,10 +363,9 @@ function registerIpc(): void {
     async (_event, request: ProvisionRequest): Promise<ProvisionResult> => {
       const apiKey = request.apiKey.trim();
       const name = request.name.trim();
-      const hubUrl = (request.hubUrl ?? config.hubUrl).trim() || config.hubUrl;
       if (!/^fk_/i.test(apiKey)) throw new Error('API key must start with fk_');
       if (!name) throw new Error('Nest name must not be empty');
-      const hubHttp = hubUrl.replace(/^ws/i, 'http');
+      const hubHttp = hubHttpUrl(effectiveHubUrl());
       const providers = await buildProviders(config.enabledProviders);
       return provisionNest({
         hubHttpUrl: new URL('/', hubHttp).toString(),

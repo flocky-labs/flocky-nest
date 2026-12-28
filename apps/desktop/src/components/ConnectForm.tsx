@@ -13,7 +13,6 @@ const inputClass =
 const labelClass = 'mb-1.5 block font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted';
 
 export function ConnectForm({ config, providers, busy, onSubmit }: Props) {
-  const [hubUrl, setHubUrl] = useState(config.hubUrl);
   const [name, setName] = useState(config.name);
   const [token, setToken] = useState('');
   const [slots, setSlots] = useState(String(config.slots));
@@ -33,7 +32,6 @@ export function ConnectForm({ config, providers, busy, onSubmit }: Props) {
     event.preventDefault();
     const parsedSlots = Math.min(8, Math.max(1, Number.parseInt(slots, 10) || 1));
     onSubmit({
-      hubUrl: hubUrl.trim(),
       name: name.trim(),
       slots: parsedSlots,
       enabledProviders: enabled,
@@ -53,21 +51,16 @@ export function ConnectForm({ config, providers, busy, onSubmit }: Props) {
 
       <form onSubmit={handleSubmit} className="mt-7 grid gap-x-8 gap-y-6 sm:grid-cols-2">
         <div className="sm:col-span-2">
-          <label htmlFor="hubUrl" className={labelClass}>
-            Hub WSS address
-          </label>
-          <input
+          <span className={labelClass}>Hub address (WSS)</span>
+          <p
             id="hubUrl"
-            name="hubUrl"
-            type="url"
-            inputMode="url"
-            required
-            spellCheck={false}
-            placeholder="wss://hub.flock.example/nest/ws"
-            value={hubUrl}
-            onChange={(event) => setHubUrl(event.target.value)}
-            className={inputClass}
-          />
+            className="w-full rounded-md border-[1.5px] border-edge bg-background px-3 py-2 font-mono text-[14px] break-all text-foreground"
+          >
+            {config.hubUrl}
+          </p>
+          <p className="mt-1 text-[12px] text-muted">
+            Set at build time for this release — no need to enter it.
+          </p>
         </div>
 
         <div>

@@ -19,7 +19,9 @@
     "test:watch": "vitest",
     "cli": "tsx apps/cli/src/index.ts",
     "dev:desktop": "npm run dev -w @nesty/desktop",
-    "build:desktop": "npm run build -w @nesty/desktop"
+    "build:desktop": "npm run build -w @nesty/desktop",
+    "build:desktop:staging": "npm run build:staging -w @nesty/desktop",
+    "build:desktop:prod": "npm run build:prod -w @nesty/desktop"
   },
   "devDependencies": {
     "@types/node": "^24.10.0",
