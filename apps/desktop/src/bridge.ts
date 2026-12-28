@@ -1,6 +1,7 @@
 import type { ClientSnapshot, LogEntry } from '@nesty/nest-client';
 import type { CapabilityDeclaration } from '@nesty/protocol';
 import { PROVIDER_CATALOG } from '../shared/catalog.js';
+import { BUILD_HUB_URL } from './hub-config.js';
 import type {
   ConnectRequest,
   DesktopState,
@@ -37,7 +38,7 @@ function declarationFor(id: string): CapabilityDeclaration | null {
 function createDemoState(): DesktopState {
   const now = Date.now();
   const snapshot: ClientSnapshot = {
-    hubUrl: 'ws://127.0.0.1:8080/nest/ws',
+    hubUrl: BUILD_HUB_URL,
     name: 'Nest-Demo-01',
     state: 'online',
     sessionId: 'f3a9c2e1',
@@ -181,14 +182,14 @@ function createDemoBridge(): NestyBridge {
       state = {
         ...state,
         config: {
-          hubUrl: request.hubUrl,
+          hubUrl: BUILD_HUB_URL,
           name: request.name,
           slots: request.slots,
           enabledProviders: request.enabledProviders,
           hasToken: true,
         },
         snapshot: {
-          hubUrl: request.hubUrl,
+          hubUrl: BUILD_HUB_URL,
           name: request.name,
           state: 'online',
           sessionId: Math.random().toString(16).slice(2, 10),
@@ -201,7 +202,7 @@ function createDemoBridge(): NestyBridge {
         },
         logs: [],
       };
-      log('info', 'connected', `connected to hub (mock) — ${request.hubUrl}`);
+      log('info', 'connected', `connected to hub (mock) — ${BUILD_HUB_URL}`);
       emit();
     },
     async disconnect() {

@@ -1,15 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import type { ProvisionResult } from '@nesty/nest-client';
-import type { ConnectRequest, PublicConfig } from '../../shared/types.js';
+import type { PublicConfig } from '../../shared/types.js';
 
 interface Props {
   config: PublicConfig;
   busy: boolean;
   /** Provision xong → gọi connect với device token fkn_ vừa nhận. */
-  onProvisioned: (
-    provision: ProvisionResult,
-    request: { name: string; hubUrl: string },
-  ) => Promise<void> | void;
+  onProvisioned: (provision: ProvisionResult, request: { name: string }) => Promise<void> | void;
   /** Người dùng muốn tự nhập token fkn_ → mở ConnectForm nâng cao. */
   onAdvanced: () => void;
 }
@@ -33,7 +30,6 @@ type Phase = 'form' | 'provisioning' | 'connecting' | 'done';
 export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
   const [apiKey, setApiKey] = useState('');
   const [name, setName] = useState(config.name);
-  const [hubUrl, setHubUrl] = useState(config.hubUrl);
   const [phase, setPhase] = useState<Phase>('form');
   const [result, setResult] = useState<ProvisionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,12 +44,11 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
       const provision = await window.nesty?.provision({
         apiKey: apiKey.trim(),
         name: name.trim(),
-        hubUrl: hubUrl.trim(),
       });
       if (!provision) throw new Error('Provisioning only runs inside the Nesty desktop app (Electron).');
       setResult(provision);
       setPhase('connecting');
-      await onProvisioned(provision, { name: name.trim(), hubUrl: hubUrl.trim() });
+      await onProvisioned(provision, { name: name.trim() });
       setPhase('done');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -113,20 +108,15 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
                 />
               </div>
               <div>
-                <label htmlFor="onb-hub-url" className={labelClass}>
-                  Hub address (WSS)
-                </label>
-                <input
+                <span className={labelClass}>Hub address (WSS)</span>
+                <p
                   id="onb-hub-url"
-                  type="url"
-                  required
-                  value={hubUrl}
-                  onChange={(event) => setHubUrl(event.target.value)}
-                  placeholder="wss://nest.flocky.nolanle.dev/nest/ws"
-                  className={inputClass}
-                />
+                  className="w-full rounded-md border-[1.5px] border-edge bg-background px-3 py-2 font-mono text-[14px] break-all text-foreground"
+                >
+                  {config.hubUrl}
+                </p>
                 <p className="mt-1 text-[12px] text-muted">
-                  Defaults to the official hub; only change it when running a local hub.
+                  Set at build time for this release — no need to enter it.
                 </p>
               </div>
               <div className="sm:col-span-2">
@@ -174,8 +164,10 @@ export function Onboarding({ config, busy, onProvisioned, onAdvanced }: Props) {
           <div>
             <h3 className="font-semibold text-muted">Run</h3>
             <p className="mt-1 max-w-[48ch] text-sm leading-relaxed text-muted">
-              Nesty opens a WSS connection to {hubUrl}, receives offers and runs tasks right on
-              this machine. The main screen shows the nest bowls, the task feed and credits.
+              Nesty opens a WSS connection to{' '}
+              <span className="font-mono text-[13px] break-all">{config.hubUrl}</span>, receives
+              offers and runs tasks right on this machine. The main screen shows the nest bowls,
+              the task feed and credits.
             </p>
           </div>
         </li>

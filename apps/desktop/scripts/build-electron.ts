@@ -2,13 +2,23 @@ import { build } from 'esbuild';
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { resolveBuildHubUrl } from '../src/hub-config.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const repoRoot = path.resolve(root, '../..');
+const buildHubUrl = resolveBuildHubUrl(process.env);
 
 await build({
   bundle: true,
   platform: 'node',
+  // Bake the resolved hub URL into the main bundle (see src/hub-config.ts).
+  // Keep in sync with vite.config.ts.
+  define: {
+    __NESTY_BUILD_HUB_URL__: JSON.stringify(buildHubUrl),
+  },
+  // Fold the build-time URL branch so the losing staging/prod constant is
+  // dropped from the bundle (and staging/prod artifacts differ on disk).
+  minifySyntax: true,
   format: 'cjs',
   target: 'node22',
   // onnxruntime-node là native module — không bundle được, require runtime
@@ -49,3 +59,5 @@ copyFileSync(
   path.join(repoRoot, 'packages/bg-remove/models/u2netp.onnx'),
   path.join(root, 'models/u2netp.onnx'),
 );
+
+console.log(`[build-electron] hub URL: ${buildHubUrl}`);
