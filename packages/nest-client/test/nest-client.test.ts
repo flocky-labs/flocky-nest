@@ -18,7 +18,11 @@ import { MockHub } from './mock-hub.js';
 const sha256Of = (text: string) => sha256Hex(new TextEncoder().encode(text));
 const ZERO_SHA = '0'.repeat(64);
 
-async function waitUntil(predicate: () => boolean, timeoutMs = 4000, label = 'điều kiện'): Promise<void> {
+// Margin 30s (was 4s): the CI/dev host's 4 cores can be busy (staging runs
+// alongside) — only the wait is widened, the condition is NOT changed (the
+// contract test is unchanged; the dedicated deadline-abort test still pins
+// the contract with exec_deadline_ms 40ms).
+async function waitUntil(predicate: () => boolean, timeoutMs = 30_000, label = 'condition'): Promise<void> {
   const started = Date.now();
   while (!predicate()) {
     if (Date.now() - started > timeoutMs) throw new Error(`Hết giờ chờ ${label}`);
@@ -51,9 +55,21 @@ function makeClient(overrides: Partial<NestClientOptions> & { latencyMs?: number
     },
     providers: [createMockProvider({ latencyMs })],
     workDir: tmpDir,
-    pingIntervalMs: 40,
-    offlineAfterMs: 160,
-    pendingBidTtlMs: 500,
+    // Heartbeat margins widened for busy hosts (was 40/160ms): on a 4-core
+    // host running staging alongside, ping/pong only needs >160ms delay to
+    // cross the threshold → heartbeat_timeout silently drops the connection →
+    // reconnect → offers broadcast inside the offline window are skipped
+    // silently (state !== 'online') → waitFor bid hangs forever (flake
+    // 27-12, Max measured 3/6 runs; base 144557f flakes too). The dedicated
+    // heartbeat test overrides { pingIntervalMs: 25, offlineAfterMs: 80 }, so
+    // it is unaffected. Prod defaults 20s/60s unchanged.
+    pingIntervalMs: 1_000,
+    offlineAfterMs: 30_000,
+    // Bid TTL 10s (was 500ms): a busy CI/dev 4-core host can take >500ms to
+    // process a message → assign lands after the TTL → bid_ttl_expired →
+    // assign_ignored → result_ready never arrives (flake 27-12, Max measured
+    // 3/6 runs). Prod default 60s unchanged; no test pins this TTL behavior.
+    pendingBidTtlMs: 10_000,
     retryBaseDelayMs: 5,
     random: () => 0.5,
     backoff: { baseMs: 15, maxMs: 60, jitter: 0 },
@@ -78,7 +94,7 @@ function snap(): ClientSnapshot {
 async function goOnline(): Promise<void> {
   client?.start();
   await hub.waitFor('hello');
-  await waitUntil(() => client?.state === 'online', 3000, 'client online');
+  await waitUntil(() => client?.state === 'online', 20_000, 'client online');
 }
 
 function offerPayload(taskId: string, overrides: Record<string, unknown> = {}) {
@@ -124,7 +140,7 @@ afterEach(async () => {
 });
 
 describe('kết nối & vòng đời (doc 07 §4)', () => {
-  it('hello → welcome → ONLINE, gửi ping định kỳ kèm free_slots, stop gửi bye', async () => {
+  it('hello → welcome → ONLINE, gửi ping định kỳ kèm free_slots, stop gửi bye', { timeout: 60_000 }, async () => {
     const c = makeClient({ maxConcurrentTasks: 2 });
     c.start();
     const hello = await hub.waitFor('hello');
@@ -157,35 +173,35 @@ describe('kết nối & vòng đời (doc 07 §4)', () => {
     expect(c.state).toBe('stopped');
   });
 
-  it('mất pong quá offlineAfterMs → đóng socket, reconnect và hello lại', async () => {
+  it('mất pong quá offlineAfterMs → đóng socket, reconnect và hello lại', { timeout: 60_000 }, async () => {
     hub.autoPong = false;
     const c = makeClient({ pingIntervalMs: 25, offlineAfterMs: 80 });
     await goOnline();
-    const secondHello = await hub.waitFor('hello', () => true, 3000);
+    const secondHello = await hub.waitFor('hello', () => true, 15_000);
     expect(secondHello.type).toBe('hello');
     expect(states).toContain('reconnecting');
     expect(logs.some((l) => l.event === 'heartbeat_timeout')).toBe(true);
   });
 
-  it('hub đóng kết nối → tự reconnect theo backoff', async () => {
+  it('hub đóng kết nối → tự reconnect theo backoff', { timeout: 60_000 }, async () => {
     const c = makeClient();
     await goOnline();
     hub.sockets[0]?.close(1011, 'hub_restart');
-    const secondHello = await hub.waitFor('hello', () => true, 3000);
+    const secondHello = await hub.waitFor('hello', () => true, 15_000);
     expect(secondHello.type).toBe('hello');
     await waitUntil(() => c.state === 'online');
     expect(logs.some((l) => l.event === 'disconnected')).toBe(true);
     expect(logs.some((l) => l.event === 'reconnect_scheduled')).toBe(true);
   });
 
-  it('welcome lỗi qua message error → đóng và reconnect', async () => {
+  it('welcome lỗi qua message error → đóng và reconnect', { timeout: 60_000 }, async () => {
     hub.autoWelcome = false;
     const c = makeClient();
     c.start();
     const hello = await hub.waitFor('hello');
     void hello;
     hub.broadcast('error', { code: 'UNAUTHENTICATED', message: 'token sai' });
-    const secondHello = await hub.waitFor('hello', () => true, 3000);
+    const secondHello = await hub.waitFor('hello', () => true, 15_000);
     expect(secondHello.type).toBe('hello');
     expect(c.state).not.toBe('online');
     expect(logs.some((l) => l.event === 'hub_error')).toBe(true);
@@ -193,7 +209,7 @@ describe('kết nối & vòng đời (doc 07 §4)', () => {
 });
 
 describe('vòng đời task (doc 07 §5–7)', () => {
-  it('offer → bid → assign → tải input + verify sha256 → execute → PUT → result_ready → settled → dọn input', async () => {
+  it('offer → bid → assign → tải input + verify sha256 → execute → PUT → result_ready → settled → dọn input', { timeout: 60_000 }, async () => {
     hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
     const c = makeClient({ latencyMs: 15 });
     await goOnline();
@@ -211,7 +227,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     hub.broadcast('task_assign', {
       task_id: 't_001',
       output_file_id: 'out-001', output_upload_url: hub.fileUrl('out-001'),
-      exec_deadline_ms: 5000,
+      exec_deadline_ms: 15_000,
     });
     const ready = await hub.waitFor('result_ready');
     expect(ready.payload.task_id).toBe('t_001');
@@ -264,7 +280,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     await waitUntil(() => !existsSync(path.join(tmpDir, 't_001')), 2000, 'dọn thư mục task');
   });
 
-  it('bỏ qua offer khi capability không expose / sai contract / input quá lớn', async () => {
+  it('bỏ qua offer khi capability không expose / sai contract / input quá lớn', { timeout: 60_000 }, async () => {
     const c = makeClient();
     await goOnline();
 
@@ -283,7 +299,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
         ],
       }),
     );
-    await delay(80);
+    await waitUntil(() => logs.filter((l) => l.event === 'offer_skipped').length >= 3, 5_000, '3 offers skipped');
     expect(hub.received.filter((m) => m.type === 'bid')).toHaveLength(0);
     const skipReasons = logs
       .filter((l) => l.event === 'offer_skipped')
@@ -301,7 +317,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     expect(c.snapshot().activeSlots).toBe(1);
   });
 
-  it('không bid khi hết slot; task_cancel giải phóng slot và dọn input', async () => {
+  it('không bid khi hết slot; task_cancel giải phóng slot và dọn input', { timeout: 60_000 }, async () => {
     const c = makeClient({ maxConcurrentTasks: 1, latencyMs: 400 });
     hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
     await goOnline();
@@ -311,12 +327,12 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     hub.broadcast('task_assign', {
       task_id: 't_1',
       output_file_id: 'out-1', output_upload_url: hub.fileUrl('out-1'),
-      exec_deadline_ms: 5000,
+      exec_deadline_ms: 15_000,
     });
     await waitUntil(() => phasesOf('t_1').includes('executing'));
 
     hub.broadcast('task_offer', offerPayload('t_2'));
-    await delay(80);
+    await waitUntil(() => logs.some((l) => l.event === 'offer_skipped' && l.data?.task_id === 't_2'), 5_000, 't_2 skipped — no slots');
     expect(hub.received.filter((m) => m.type === 'bid')).toHaveLength(1);
 
     hub.broadcast('task_cancel', { task_id: 't_1', reason: 'client_cancelled' });
@@ -334,7 +350,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     expect(c.snapshot().activeSlots).toBe(1);
   });
 
-  it('quá exec_deadline_ms → abort, không nộp result_ready', async () => {
+  it('quá exec_deadline_ms → abort, không nộp result_ready', { timeout: 60_000 }, async () => {
     const c = makeClient({ latencyMs: 500 });
     hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
     await goOnline();
@@ -358,7 +374,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     hub.broadcast('task_assign', {
       task_id: 't_after_deadline',
       output_file_id: 'out-after', output_upload_url: hub.fileUrl('out-after'),
-      exec_deadline_ms: 5000,
+      exec_deadline_ms: 15_000,
     });
     await hub.waitFor('result_ready', (m) => m.payload.task_id === 't_after_deadline');
     hub.broadcast('task_settled', { task_id: 't_after_deadline', outcome: 'accepted', reward_credits: 1 });
@@ -366,7 +382,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     expect(hub.files.has('out-after')).toBe(true);
   });
 
-  it('provider rejectsOffer → SKIP offer ngay lúc nhận (không bid), không tạo task record', async () => {
+  it('provider rejectsOffer → SKIP offer ngay lúc nhận (không bid), không tạo task record', { timeout: 60_000 }, async () => {
     // Finding (2) wave nest-upgrade 27/12: task ước vượt exec budget phải bị
     // REJECT ngay khi nhận thay vì nhận rồi cancel-refund giữa chừng.
     const provider = {
@@ -388,7 +404,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
         ],
       }),
     );
-    await delay(80);
+    await waitUntil(() => logs.some((l) => l.event === 'offer_skipped' && l.data?.task_id === 't_over_budget'), 5_000, 'over-budget offer rejected');
     // KHÔNG bid — REJECT ngay khi nhận
     expect(hub.received.some((m) => m.type === 'bid' && m.payload.task_id === 't_over_budget')).toBe(false);
     const skip = logs.find((l) => l.event === 'offer_skipped' && l.data?.task_id === 't_over_budget');
@@ -408,7 +424,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     await hub.waitFor('bid', (m) => m.payload.task_id === 't_within_budget');
   });
 
-  it('INPUT_CORRUPT (sha256 không khớp) → abort, không upload', async () => {
+  it('INPUT_CORRUPT (sha256 không khớp) → abort, không upload', { timeout: 60_000 }, async () => {
     hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
     const c = makeClient();
     await goOnline();
@@ -425,7 +441,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     hub.broadcast('task_assign', {
       task_id: 't_corrupt',
       output_file_id: 'out-corrupt', output_upload_url: hub.fileUrl('out-corrupt'),
-      exec_deadline_ms: 5000,
+      exec_deadline_ms: 15_000,
     });
     await waitUntil(() => snap().recentTasks[0]?.phase === 'aborted' && snap().activeSlots === 0);
     expect(snap().recentTasks[0]?.error).toContain('INPUT_CORRUPT');
@@ -434,7 +450,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     expect(c.snapshot().recentTasks[0]?.phase).toBe('aborted');
   });
 
-  it('PUT lỗi mạng → retry tối đa 3 lần rồi mới bỏ cuộc', async () => {
+  it('PUT lỗi mạng → retry tối đa 3 lần rồi mới bỏ cuộc', { timeout: 60_000 }, async () => {
     hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
     hub.failPutTimes = 2;
     makeClient();
@@ -445,7 +461,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     hub.broadcast('task_assign', {
       task_id: 't_retry',
       output_file_id: 'out-retry', output_upload_url: hub.fileUrl('out-retry'),
-      exec_deadline_ms: 5000,
+      exec_deadline_ms: 15_000,
     });
     const ready = await hub.waitFor('result_ready');
     expect(ready.payload.task_id).toBe('t_retry');
@@ -453,7 +469,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     expect(hub.files.has('out-retry')).toBe(true);
   });
 
-  it('PUT lỗi cả 3 lần → aborted, không gửi result_ready', async () => {
+  it('PUT lỗi cả 3 lần → aborted, không gửi result_ready', { timeout: 60_000 }, async () => {
     hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
     hub.failPutTimes = 99;
     const c = makeClient();
@@ -464,7 +480,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     hub.broadcast('task_assign', {
       task_id: 't_fail',
       output_file_id: 'out-fail', output_upload_url: hub.fileUrl('out-fail'),
-      exec_deadline_ms: 5000,
+      exec_deadline_ms: 15_000,
     });
     await waitUntil(() => snap().recentTasks[0]?.phase === 'aborted' && snap().activeSlots === 0);
     expect(hub.putAttempts).toBe(3);
@@ -473,7 +489,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     expect(c.snapshot().activeSlots).toBe(0);
   });
 
-  it('PUT bị 4xx (trừ 408/429) → không retry, aborted ngay', async () => {
+  it('PUT bị 4xx (trừ 408/429) → không retry, aborted ngay', { timeout: 60_000 }, async () => {
     hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
     hub.failPutTimes = 99;
     hub.failPutStatus = 403;
@@ -485,7 +501,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     hub.broadcast('task_assign', {
       task_id: 't_forbidden',
       output_file_id: 'out-forbidden', output_upload_url: hub.fileUrl('out-forbidden'),
-      exec_deadline_ms: 5000,
+      exec_deadline_ms: 15_000,
     });
     await waitUntil(() => snap().recentTasks[0]?.phase === 'aborted' && snap().activeSlots === 0);
     expect(hub.putAttempts).toBe(1);
@@ -494,7 +510,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     expect(c.snapshot().activeSlots).toBe(0);
   });
 
-  it('reconnect sau khi đã nộp kết quả: task_sync báo hủy → dọn input & giải phóng slot', async () => {
+  it('reconnect sau khi đã nộp kết quả: task_sync báo hủy → dọn input & giải phóng slot', { timeout: 60_000 }, async () => {
     hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
     makeClient();
     await goOnline();
@@ -504,13 +520,13 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     hub.broadcast('task_assign', {
       task_id: 't_sync',
       output_file_id: 'out-sync', output_upload_url: hub.fileUrl('out-sync'),
-      exec_deadline_ms: 5000,
+      exec_deadline_ms: 15_000,
     });
     await hub.waitFor('result_ready');
     await waitUntil(() => phasesOf('t_sync').includes('submitted'));
 
     hub.sockets[0]?.close(1011, 'hub_restart');
-    await hub.waitFor('hello', () => true, 3000);
+    await hub.waitFor('hello', () => true, 15_000);
     await waitUntil(() => snap().state === 'online');
     hub.broadcast('task_sync', { tasks: [{ task_id: 't_sync', status: 'cancelled' }] });
     await waitUntil(() => snap().recentTasks[0]?.phase === 'aborted' && snap().activeSlots === 0);
@@ -518,7 +534,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     await waitUntil(() => !existsSync(path.join(tmpDir, 't_sync')));
   });
 
-  it('task_sync giữ task còn active', async () => {
+  it('task_sync giữ task còn active', { timeout: 60_000 }, async () => {
     hub.files.set('in-1', new TextEncoder().encode('hello nesty'));
     makeClient({ latencyMs: 80 });
     await goOnline();
@@ -528,14 +544,14 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     hub.broadcast('task_assign', {
       task_id: 't_keep',
       output_file_id: 'out-keep', output_upload_url: hub.fileUrl('out-keep'),
-      exec_deadline_ms: 5000,
+      exec_deadline_ms: 15_000,
     });
     hub.broadcast('task_sync', { tasks: [{ task_id: 't_keep', status: 'active' }] });
     const ready = await hub.waitFor('result_ready');
     expect(ready.payload.task_id).toBe('t_keep');
   });
 
-  it('capability_sync yêu cầu contract mới → tự rời capability và gửi capability_update', async () => {
+  it('capability_sync yêu cầu contract mới → tự rời capability và gửi capability_update', { timeout: 60_000 }, async () => {
     makeClient();
     await goOnline();
     hub.broadcast('capability_sync', {
@@ -546,7 +562,7 @@ describe('vòng đời task (doc 07 §5–7)', () => {
     expect(snap().capabilities).toEqual([]);
   });
 
-  it('message sai protocol bị từ chối nhưng kết nối vẫn sống', async () => {
+  it('message sai protocol bị từ chối nhưng kết nối vẫn sống', { timeout: 60_000 }, async () => {
     const c = makeClient();
     await goOnline();
     hub.sockets[0]?.send('{"type":"khong_ton_tai","v":1,"msg_id":"m_x","ts":"2026-12-13T10:00:00Z","payload":{}}');
