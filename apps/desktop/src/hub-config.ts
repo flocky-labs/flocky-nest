@@ -17,14 +17,20 @@
 
 export type HubTarget = 'staging' | 'prod';
 
-/** Staging hub (api-pipelines.nolanle.dev → staging pipelines). */
+/**
+ * Staging hub — stack RETIRED 2026-12-27 (tunnel api-pipelines.nolanle.dev now 502,
+ * see infrastructure README "pipelines"). Kept only so `NESTY_HUB_TARGET=staging`
+ * stays deterministic; until a staging stack exists again, a staging build should
+ * pass an explicit `NESTY_HUB_URL_BUILD` instead.
+ */
 export const STAGING_HUB_URL = 'wss://api-pipelines.nolanle.dev/nest/ws';
 
 /**
- * Production hub placeholder — the production endpoint is not confirmed yet;
- * Nolan/Max to confirm. Replace this single constant once decided.
+ * Production hub — `api-flocky.nolanle.dev` is the only API domain (Nolan 24-12);
+ * the WSS endpoint `/nest/ws` is LIVE there (infrastructure README "hub", and the
+ * repo's own e2e `tests/e2e/regression.hub.test.ts` uses the same default).
  */
-export const PROD_HUB_URL = 'wss://nest.flocky.nolanle.dev/nest/ws';
+export const PROD_HUB_URL = 'wss://api-flocky.nolanle.dev/nest/ws';
 
 export const DEFAULT_HUB_TARGET: HubTarget = 'prod';
 
