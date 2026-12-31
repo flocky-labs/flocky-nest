@@ -24,7 +24,7 @@ QC50_E2E=1 QC50_USER_JSON=/path/to/user.json npx vitest run tests/e2e
 - `user.json`: `{"owner_key": "fk_…", "prov_key": "fk_…", …}` — **1 user test duy nhất**,
   tạo trước bằng tay hoặc script chuẩn bị riêng (IAM rate limit register 3/giờ/IP —
   suite KHÔNG BAO GIỜ register).
-- Override endpoint: `QC50_CONSOLE` (mặc định `https://flocky.nolanle.dev`),
+- Override endpoint: `QC50_CONSOLE` (mặc định `https://flocky.fiotech.org`),
   `QC50_HUB_WSS` (mặc định `wss://api-flocky.nolanle.dev/nest/ws`).
 
 ## Quy ước phòng

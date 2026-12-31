@@ -68,7 +68,7 @@ npm run start -w @nesty/desktop          # Electron using the built renderer
 
 Desktop hub URL (build-time, not editable in the UI):
 
-- `NESTY_HUB_TARGET=prod` (default) → `wss://api-flocky.nolanle.dev/nest/ws` (the only API domain; `PROD_HUB_URL` in `apps/desktop/src/hub-config.ts`). `NESTY_HUB_TARGET=staging` → `wss://api-pipelines.nolanle.dev/nest/ws`, whose stack was RETIRED 2026-12-27 — until a staging stack exists again, stage a build with an explicit `NESTY_HUB_URL_BUILD` instead.
+- `NESTY_HUB_TARGET=prod` (default) → `wss://api-flocky.fiotech.org/nest/ws` (the only API domain since the 2026-12-31 fiotech.org migration; `PROD_HUB_URL` in `apps/desktop/src/hub-config.ts`). `NESTY_HUB_TARGET=staging` → `wss://api-pipelines.nolanle.dev/nest/ws`, whose stack was RETIRED 2026-12-27 — until a staging stack exists again, stage a build with an explicit `NESTY_HUB_URL_BUILD` instead.
 - `NESTY_HUB_URL_BUILD=wss://…` overrides the target for a custom build. The resolved URL is baked into the renderer and Electron main bundles by `vite.config.ts` / `scripts/build-electron.ts`.
 - Unpackaged dev runs (`!app.isPackaged`) may override the baked value at runtime with `NESTY_HUB_URL` (`ws://` or `wss://` validated). Packaged builds ignore it.
 - The UI only displays the hub URL read-only; old `hubUrl` values in a persisted user config are ignored, and earnings/jobs derive their REST base URL from the same build-time hub URL (`ws→http`).
