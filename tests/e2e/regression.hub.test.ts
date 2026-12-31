@@ -15,8 +15,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import WebSocket from 'ws';
 
-const CONSOLE = process.env.QC50_CONSOLE ?? 'https://flocky.nolanle.dev';
-const HUB_WSS = process.env.QC50_HUB_WSS ?? 'wss://api-flocky.nolanle.dev/nest/ws';
+const CONSOLE = process.env.QC50_CONSOLE ?? 'https://flocky.fiotech.org';
+const HUB_WSS = process.env.QC50_HUB_WSS ?? 'wss://api-flocky.fiotech.org/nest/ws';
 const USER_JSON = process.env.QC50_USER_JSON;
 const ENABLED = process.env.QC50_E2E === '1' && Boolean(USER_JSON);
 

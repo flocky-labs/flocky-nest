@@ -42,7 +42,6 @@ export interface DesktopState {
 }
 
 export interface ConnectRequest {
-  hubUrl: string;
   name: string;
   slots: number;
   enabledProviders: string[];
@@ -54,8 +53,6 @@ export interface ProvisionRequest {
   /** API key `fk_…` có scope `nest:provision` — lấy từ trang web Flocky. */
   apiKey: string;
   name: string;
-  /** Bỏ trống dùng hub đã cấu hình. Ví dụ local dev: ws://127.0.0.1:8080/nest/ws. */
-  hubUrl?: string;
 }
 
 /** Earnings — mirror của GET /nests/me/earnings (doc 11 §9.4, hub flocky-api). */

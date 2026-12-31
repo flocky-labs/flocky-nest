@@ -354,10 +354,10 @@ export function App() {
                 config={config}
                 busy={busyConnect}
                 onProvisioned={async (provision, request) => {
-                  // Bước 3: connect luôn bằng device token fkn_ vừa nhận —
-                  // token không đụng vào input, không log.
+                  // Step 3: connect straight away with the device token fkn_ —
+                  // it never touches an input and is never logged. Hub URL is
+                  // resolved by the main process from build-time config.
                   await handleConnect({
-                    hubUrl: request.hubUrl,
                     name: request.name,
                     slots: config.slots,
                     enabledProviders: config.enabledProviders,
